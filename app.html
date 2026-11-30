@@ -28663,6 +28663,9 @@ function saveTournament() {
         t.seriesNome = seriesNome || t.nome;
     }
 
+    // Repetir: copia também a aparência da TV do torneio original
+    try { if (window._repetirExtras) { Object.assign(t, window._repetirExtras); window._repetirExtras = null; } } catch (_) {}
+
     torneios.push(t);
 
     // Se é Dia 1 e tem série vinculada mas series não existe, cria série
@@ -59269,6 +59272,7 @@ function atualizarComprovanteUI() {
 
   // ─── Abrir o modal de novo torneio ─────────────────────────────
   window.abrirNovoTorneioV2 = function () {
+    window._repetirExtras = null; // aparência da TV copiada pelo Repetir (só vale para a cópia)
     openModal('modal-novo-torneio');
 
     setTimeout(function () {
@@ -59540,6 +59544,11 @@ function atualizarComprovanteUI() {
 
     // Abre modal Novo Torneio V2
     abrirNovoTorneioV2();
+    // Aparência da TV não tem campo no formulário: vai junto na criação da cópia
+    window._repetirExtras = {};
+    ['tvLayout','tvProLiveBg','tvProLiveText','tvProLiveLogoUrl','tvProLiveBgCustomUrl','tvProLiveBgGalleryKey','tvProLiveFraseRodape',
+     'tvProLiveBgCustomOpacity','tvProLiveGlowDestaques','tvProLiveGlowInfo','tvProLiveInfoColor','tvProLiveTextOpacity','tvShowPrize','pwStatsVisiveis']
+      .forEach(function (k) { if (original[k] !== undefined) window._repetirExtras[k] = (original[k] && typeof original[k] === 'object') ? JSON.parse(JSON.stringify(original[k])) : original[k]; });
 
     // Aplica config após o modal abrir (respeitando o setTimeout interno de 80ms)
     setTimeout(function () {
