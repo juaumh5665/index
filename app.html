@@ -44883,10 +44883,36 @@ function convIncluirJaRecebidos() {
     showToast('↩️ Quem já recebeu voltou pra fila');
 }
 
+// Os textos do envio rápido eram guardados quando a lista era montada. Variações escritas
+// depois disso (ou numa campanha retomada) ficavam de fora. Aqui, na hora de começar a enviar,
+// pega o que está na tela:
+//  - campanha nova: a tela é a fonte (mensagem + variações);
+//  - campanha retomada: só se a mensagem principal for a mesma e a tela tiver MAIS variações,
+//    e o operador confirmar.
+function _convSincronizarVariacoesDaTela() {
+    const tpl = (conviteTemplates || []).find(t => t.id === _convCampanha.templateId);
+    if (!tpl || !String(tpl.id).startsWith('_envio_rapido_')) return false;
+    const principal = (document.getElementById('conv-enviar-texto')?.value || '').trim();
+    if (!principal) return false;
+    const novos = [principal].concat(_convVarLer());
+    const atuais = _convTextosDoTemplate(tpl);
+    if (JSON.stringify(atuais) === JSON.stringify(novos)) return false;
+    if (_convCampanha.campanhaId) {
+        const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+        if (norm(atuais[0]) !== norm(principal) || novos.length <= atuais.length) return false;
+        if (!confirm(`Esta campanha começou com ${atuais.length} ${atuais.length !== 1 ? 'variações' : 'variação'} de mensagem.\nNa tela agora há ${novos.length}.\n\nUsar as ${novos.length} variações da tela daqui pra frente?`)) return false;
+    }
+    tpl.texto = novos[0];
+    tpl.texto_b = '';
+    tpl.variacoes = novos.slice(1);
+    return true;
+}
+
 async function convIniciarEnvioSequencial() {
     if (_convCampanha.enviando) return;
     const validos = _convCampanha.listaJogadores.filter(p => p.valido && !p.enviado && !p.semWhatsapp);
     if (validos.length === 0) { showToast('⚠️ Ninguém pra enviar'); if (_convCampanha.campanhaId) _convCampLimpar(); return; }
+    try { _convSincronizarVariacoesDaTela(); } catch (e) { console.warn('[Convites] variações da tela:', e); }
 
     const usandoApi = _waProvider.isApi();
     let enviadosHoje = 0, limite = 0;
