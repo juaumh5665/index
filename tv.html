@@ -3586,7 +3586,7 @@ function montarCarouselPremiacao(d) {
         const ids = rodando.map(t => t.id);
         const { data: extras, error: errExtras } = await sb
           .from('torneios')
-          .select('id, pw_stats_visiveis, last_chance_valor, last_chance_fichas, tv_layout, tv_prolive_bg, tv_prolive_text, tv_prolive_custom, tv_show_prize, stack, rebuy_fichas, rebuy_duplo_fichas, addon_fichas, rebuy_valor, rebuy_duplo_valor, addon_valor, buyin_duplo_fichas, buyin_duplo_valor, prize_pool')
+          .select('id, pw_stats_visiveis, last_chance_valor, last_chance_fichas, tv_layout, tv_prolive_bg, tv_prolive_text, tv_prolive_custom, tv_show_prize, stack, rebuy_fichas, rebuy_duplo_fichas, addon_fichas, rebuy_valor, rebuy_duplo_valor, addon_valor, buyin_duplo_fichas, buyin_duplo_valor, prize_pool, buyin_nome, buyin_duplo_nome')
           .in('id', ids);
         
         if (!errExtras && Array.isArray(extras)) {
@@ -3595,6 +3595,9 @@ function montarCarouselPremiacao(d) {
             if (t) {
               // SEMPRE sobrescreve com o valor da tabela (fonte da verdade)
               t.pw_stats_visiveis = ext.pw_stats_visiveis;
+              // Nomes na tela do buy-in / buy-in duplo (opcionais)
+              t.buyin_nome = ext.buyin_nome || null;
+              t.buyin_duplo_nome = ext.buyin_duplo_nome || null;
               t.last_chance_valor = ext.last_chance_valor;
               t.last_chance_fichas = ext.last_chance_fichas;
               if (ext.tv_layout != null) t.tv_layout = ext.tv_layout;
@@ -4126,8 +4129,8 @@ function montarCarouselPremiacao(d) {
     console.log('[TV PUBLIC] Render torneio:', t.nome, '| pwStatsVisiveis:', JSON.stringify(pwVis));
     
     const statsStrip = [];
-    if (defVis('buyin')) statsStrip.push({ label: 'BUY IN', value: buyinsQtd });
-    if (defVis('buyin_duplo') && (Number(t.buyin_duplo_valor || 0) > 0 || buyinsDuploQtd > 0)) statsStrip.push({ label: 'BUY-IN DUPLO', value: buyinsDuploQtd });
+    if (defVis('buyin')) statsStrip.push({ label: (t.buyin_nome ? String(t.buyin_nome).replace(/[<>&"'`]/g, '').toUpperCase() : 'BUY IN'), value: buyinsQtd });
+    if (defVis('buyin_duplo') && (Number(t.buyin_duplo_valor || 0) > 0 || buyinsDuploQtd > 0)) statsStrip.push({ label: (t.buyin_duplo_nome ? String(t.buyin_duplo_nome).replace(/[<>&"'`]/g, '').toUpperCase() : 'BUY-IN DUPLO'), value: buyinsDuploQtd });
     if (defVis('reentry') && reentriesQtd) statsStrip.push({ label: 'RE-ENTRY', value: reentriesQtd });
     if (defVis('jackpot') && Number(t.jackpot_valor || 0) > 0) statsStrip.push({ label: 'JACKPOT', value: jackpotsQtd });
     if (defVis('rebuy_simples') && (Number(t.rebuy_valor || 0) > 0 || rebuysSimplesQtd > 0)) statsStrip.push({ label: 'REBUY SIMPLES', value: rebuysSimplesQtd });

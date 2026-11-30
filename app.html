@@ -8455,6 +8455,11 @@ document.addEventListener('DOMContentLoaded', function(){
                                 <i class="fa-solid fa-circle-info" style="color:#a855f7;"></i>
                                 Valor fixo independente de promoção. Conta como <strong>1 ação</strong> pra staff. Jogador só pode usar se ainda não entrou no torneio.
                             </div>
+                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:.55rem;">
+                                <div><label class="inp-label">Nome do buy-in duplo <span style="color:#71717a;font-weight:400;text-transform:none;font-size:.6rem;">(opcional)</span></label><input id="t-buyin-duplo-nome" type="text" maxlength="30" class="inp" placeholder="Buy-in Duplo"></div>
+                                <div><label class="inp-label">Nome do buy-in <span style="color:#71717a;font-weight:400;text-transform:none;font-size:.6rem;">(opcional)</span></label><input id="t-buyin-nome" type="text" maxlength="30" class="inp" placeholder="Buy-in (entrada normal)"></div>
+                            </div>
+                            <div style="font-size:.62rem;color:#71717a;margin-top:.3rem;line-height:1.4;">Só muda o nome que aparece no caixa, comprovante, extrato, relatórios e TV (ex.: "Buy-in R$ 50" e "Free + taxa"). Vazio = nome padrão.</div>
                         </div>
                     </div>
                 </div>
@@ -12540,7 +12545,8 @@ const _CFG_CAMPOS_TORNEIO = ['nome','tipo','formato','dia_label','series_id','se
     'buyin_duplo_valor','buyin_duplo_fichas','reentry_valor','reentry_multiplo_max','jackpot_valor','jackpot_fichas',
     'jackpot_paga_rake','last_chance_ativo','last_chance_valor','last_chance_fichas','last_chance_ate','last_chance_paga_rake',
     'bounty_valor','bounty_ko_split','capile_modo','ranking_id','ranking_rake_pct','blinds','tv_layout','tv_prolive_bg',
-    'tv_prolive_text','tv_prolive_custom','tv_show_prize','pw_stats_visiveis','premiacao_proj','prize_pool','early_fim_ts'];
+    'tv_prolive_text','tv_prolive_custom','tv_show_prize','pw_stats_visiveis','premiacao_proj','prize_pool','early_fim_ts',
+    'buyin_nome','buyin_duplo_nome'];
 // Campos locais que NÃO são configuração (relógio, listas, caixa, estado local)
 const _CFG_PROPS_NAO_ADOTAR = new Set(['id','nivelAtual','tempoTotal','tempoRestante','tempoAlvo','status','rodando','relogioTs',
     'isBreak','iniciadoEm','tempoJogoAcumuladoMs','tempoJogoResumedAt','encerradoEm','encerradoPor','vencedorId','caixaTorneio',
@@ -12641,6 +12647,9 @@ function _torneioToDb(t) {
         rebuy_duplo_fichas: t.rebuyDuploFichas || 0,
         buyin_duplo_valor: t.buyinDuploValor || 0,
         buyin_duplo_fichas: t.buyinDuploFichas || 0,
+        // Nomes na tela (opcionais) — só texto
+        buyin_nome: (t.buyinNome && String(t.buyinNome).trim()) ? String(t.buyinNome).trim() : null,
+        buyin_duplo_nome: (t.buyinDuploNome && String(t.buyinDuploNome).trim()) ? String(t.buyinDuploNome).trim() : null,
         // Reentrada múltipla (só preenchidos quando a opção está ligada no torneio)
         reentry_valor: (t.reentryValor != null && !isNaN(Number(t.reentryValor))) ? Number(t.reentryValor) : null,
         reentry_multiplo_max: (Number(t.reentryMultiploMax) > 1) ? Number(t.reentryMultiploMax) : null,
@@ -13960,6 +13969,8 @@ function _torneioFromDb(r, entries, elims, jackpots, mesas) {
         rebuyDuploFichas: r.rebuy_duplo_fichas || 0,
         buyinDuploValor: parseFloat(r.buyin_duplo_valor || 0),
         buyinDuploFichas: parseInt(r.buyin_duplo_fichas || 0),
+        buyinNome: r.buyin_nome || '',
+        buyinDuploNome: r.buyin_duplo_nome || '',
         // Reentrada múltipla (NULL = desligado / valor da reentrada segue o buy-in como sempre)
         reentryValor: (r.reentry_valor != null && !isNaN(Number(r.reentry_valor))) ? Number(r.reentry_valor) : null,
         reentryMultiploMax: parseInt(r.reentry_multiplo_max || 0) || 0,
@@ -15438,7 +15449,7 @@ function gerarResumoFinanceiroTorneio() {
     msg += `👥 *ENTRADAS* (${totalEntries} total)\n`;
     msg += `• ${jogadoresUnicos} jogadores únicos\n`;
     if (buyinsQtd > 0) msg += `• ${buyinsQtd} buy-in${buyinsQtd > 1 ? 's' : ''}\n`;
-    if (buyinsDuploQtd > 0) msg += `• ${buyinsDuploQtd} buy-in duplo${buyinsDuploQtd > 1 ? 's' : ''}\n`;
+    if (buyinsDuploQtd > 0) msg += (t && t.buyinDuploNome) ? `• ${buyinsDuploQtd} × ${_nomeAcaoTorneio(t, 'buyin_duplo', 'buy-in duplo')}\n` : `• ${buyinsDuploQtd} buy-in duplo${buyinsDuploQtd > 1 ? 's' : ''}\n`;
     if (reentriesQtd > 0) msg += `• ${reentriesQtd} re-entr${reentriesQtd > 1 ? 'ies' : 'y'}\n`;
     if (rebuysSimplesQtd > 0) msg += `• ${rebuysSimplesQtd} rebuy simples\n`;
     if (rebuysDuplosQtd > 0) msg += `• ${rebuysDuplosQtd} rebuy duplo${rebuysDuplosQtd > 1 ? 's' : ''}\n`;
@@ -19444,8 +19455,26 @@ function _printFooter() {
 // + fichas entregues. Configurável por torneio (vias/assinatura).
 // ============================================================
 
+// Nome do buy-in / buy-in duplo escolhido no torneio (opcional). Só muda o texto exibido;
+// o tipo da compra e todos os cálculos continuam os mesmos. Vazio = nome padrão.
+function _nomeAcaoTorneio(t, tipo, padrao) {
+    try {
+        if (t) {
+            const n = tipo === 'buyin_duplo' ? t.buyinDuploNome : (tipo === 'buyin' ? t.buyinNome : null);
+            // Sem caracteres de HTML: o nome aparece em telas montadas com innerHTML
+            const limpo = String(n || '').replace(/[<>&"'`]/g, '').trim();
+            if (limpo) return limpo;
+        }
+    } catch (_) {}
+    return padrao;
+}
+
 // Mapeia tipo de entry pra label legível no comprovante
-function _labelTipoEntry(tipo) {
+function _labelTipoEntry(tipo, t) {
+    if (t && (tipo === 'buyin' || tipo === 'buyin_duplo')) {
+        const n = _nomeAcaoTorneio(t, tipo, null);
+        if (n) return n;
+    }
     const map = {
         'buyin': 'Buy-in',
         'buyin_duplo': 'Buy-in Duplo',
@@ -19474,7 +19503,7 @@ function gerarComprovanteCompra(t, dados) {
     if (!t || !dados || !dados.entry) return '';
     const e = dados.entry;
     const col = _printColWidth();
-    const tipoLabel = _labelTipoEntry(e.tipo) + (e.isPromo ? ' PROMO' : '');
+    const tipoLabel = _labelTipoEntry(e.tipo, t) + (e.isPromo ? ' PROMO' : '');
     const valorAcao = Number(e.valor) || 0;
     // FASE I.1: usa fichasOverride se entry for de promo
     const fichasAcao = (Number(e.fichasOverride) > 0) ? Number(e.fichasOverride) : _fichasStackPorTipo(t, e.tipo);
@@ -19601,7 +19630,7 @@ function imprimirComprovanteCompra(t, dados) {
         txt += gerarComprovanteCompra(t, { ...dados, viaLabel: labels[i] });
     }
     abrirPreviewImpressao('Comprovante de Compra', txt);
-    logAudit && logAudit('IMPRESSAO', `Comprovante de compra impresso · ${dados.jogadorNome || '—'} · ${_labelTipoEntry(dados.entry.tipo)}`);
+    logAudit && logAudit('IMPRESSAO', `Comprovante de compra impresso · ${dados.jogadorNome || '—'} · ${_labelTipoEntry(dados.entry.tipo, t)}`);
 }
 
 // FASE F: Comprovante consolidado pra COMBO de ações (Buy-in + Rebuy Duplo + ...)
@@ -19648,7 +19677,7 @@ function gerarComprovanteCombo(t, dados) {
 
     // Listar cada ação
     entries.forEach(e => {
-        const tipoLabel = _labelTipoEntry(e.tipo) + (e.isPromo ? ' PROMO' : '');
+        const tipoLabel = _labelTipoEntry(e.tipo, t) + (e.isPromo ? ' PROMO' : '');
         const valorAcao = Number(e.valor) || 0;
         // FASE I.1: usa fichasOverride se entry for de promo
         const fichasAcao = (Number(e.fichasOverride) > 0) ? Number(e.fichasOverride) : _fichasStackPorTipo(t, e.tipo);
@@ -20142,9 +20171,9 @@ function gerarExtratoJogadorTorneio(t, jogadorId) {
             // FASE I.1: usa fichasOverride se entry for de promo
             const fichasAcao = (Number(e.fichasOverride) > 0) ? Number(e.fichasOverride) : _fichasStackPorTipo(t, e.tipo);
             if (valorAcao > 0) {
-                txt += _printPad('  ' + _labelTipoEntry(e.tipo) + (e.isPromo ? ' PROMO' : ''), formatMoney(valorAcao), col) + '\n';
+                txt += _printPad('  ' + _labelTipoEntry(e.tipo, t) + (e.isPromo ? ' PROMO' : ''), formatMoney(valorAcao), col) + '\n';
             } else {
-                txt += _printPad('  ' + _labelTipoEntry(e.tipo) + (e.isPromo ? ' PROMO' : ''), 'GRATIS', col) + '\n';
+                txt += _printPad('  ' + _labelTipoEntry(e.tipo, t) + (e.isPromo ? ' PROMO' : ''), 'GRATIS', col) + '\n';
             }
             totalGeral += valorAcao;
             fichasTotal += fichasAcao;
@@ -22027,6 +22056,8 @@ function _capturarConfigTorneio() {
         rebuyDuploFichas: parseInt((document.getElementById('t-rebuy-duplo-fichas') || {}).value) || 0,
         buyinDuploValor: parseFloat((document.getElementById('t-buyin-duplo-valor') || {}).value) || 0,
         buyinDuploFichas: parseInt((document.getElementById('t-buyin-duplo-fichas') || {}).value) || 0,
+        buyinDuploNome: ((document.getElementById('t-buyin-duplo-nome') || {}).value || '').trim(),
+        buyinNome: ((document.getElementById('t-buyin-nome') || {}).value || '').trim(),
         reentryMultiploMax: _rmLerForm().max,
         reentryValor: _rmLerForm().valor,
         jackpotValor:   parseFloat((document.getElementById('t-jackpot-valor') || {}).value) || 0,
@@ -22080,6 +22111,7 @@ function _aplicarConfigTorneio(cfg) {
     set('t-rebuy-duplo-fichas', cfg.rebuyDuploFichas);
     set('t-buyin-duplo-valor', cfg.buyinDuploValor);
     set('t-buyin-duplo-fichas', cfg.buyinDuploFichas);
+    { const a = document.getElementById('t-buyin-duplo-nome'); if (a) a.value = cfg.buyinDuploNome || ''; const b = document.getElementById('t-buyin-nome'); if (b) b.value = cfg.buyinNome || ''; }
     if (typeof _rmAplicarForm === 'function') _rmAplicarForm(cfg.reentryMultiploMax, cfg.reentryValor);
     set('t-jackpot-valor', cfg.jackpotValor);
     set('t-jackpot-fichas', cfg.jackpotFichas);
@@ -28560,6 +28592,8 @@ function saveTournament() {
         rebuyDuploFichas:   parseInt(document.getElementById('t-rebuy-duplo-fichas').value)     || 0,
         buyinDuploValor:    parseFloat(document.getElementById('t-buyin-duplo-valor')?.value)   || 0,
         buyinDuploFichas:   parseInt(document.getElementById('t-buyin-duplo-fichas')?.value)    || 0,
+        buyinDuploNome:     ((document.getElementById('t-buyin-duplo-nome') || {}).value || '').trim(),
+        buyinNome:          ((document.getElementById('t-buyin-nome') || {}).value || '').trim(),
         // Reentrada múltipla — desligada por padrão (0 = desligado, reentryValor null = segue o buy-in)
         reentryMultiploMax: _rmLerForm().max,
         reentryValor:       (function(){
@@ -30193,6 +30227,12 @@ function abrirEditarTorneio(idx) {
                         ).join('') +
                     '</select>' +
                     '<div style="font-size:.7rem;color:#71717a;margin-top:.3rem;">Os pontos entram no ranking quando o torneio for finalizado.</div>' +
+                    // Nomes na tela (só texto — não muda valores nem cálculos; pode mudar a qualquer momento)
+                    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:.55rem;margin-top:.75rem;">' +
+                        '<div><label class="inp-label">Nome do buy-in duplo</label><input id="edit-nome-buyin-duplo" class="inp" maxlength="30" placeholder="Buy-in Duplo" value="' + esc(t.buyinDuploNome || '') + '"></div>' +
+                        '<div><label class="inp-label">Nome do buy-in</label><input id="edit-nome-buyin" class="inp" maxlength="30" placeholder="Buy-in (entrada normal)" value="' + esc(t.buyinNome || '') + '"></div>' +
+                    '</div>' +
+                    '<div style="font-size:.7rem;color:#71717a;margin-top:.3rem;">Opcional. Só muda o nome que aparece (caixa, comprovante, extrato, relatórios e TV). Vazio = nome padrão.</div>' +
                 '</div>' +
             '</div>' +
 
@@ -30540,6 +30580,13 @@ async function _salvarEditarTorneio() {
 
     // === Coleta dos valores editados ===
     const novoNome = (document.getElementById('edit-nome').value || '').trim() || t.nome;
+    // Nomes na tela do buy-in / buy-in duplo (só texto)
+    {
+        const _elNBD = document.getElementById('edit-nome-buyin-duplo');
+        const _elNB = document.getElementById('edit-nome-buyin');
+        if (_elNBD) t.buyinDuploNome = (_elNBD.value || '').trim().slice(0, 30);
+        if (_elNB) t.buyinNome = (_elNB.value || '').trim().slice(0, 30);
+    }
     // Ranking vinculado
     const _elRk = document.getElementById('edit-ranking-id');
     if (_elRk && String(t.rankingId || '') !== String(_elRk.value || '')) {
@@ -30724,6 +30771,8 @@ async function _salvarEditarTorneio() {
                 buyin_promo_fichas:    t.buyinPromoFichas,
                 buyin_promo_ate_nivel: t.buyinPromoAteNivel,
                 early_fim_ts: Number(t.earlyFimTs) > 0 ? Math.round(Number(t.earlyFimTs)) : null,
+                buyin_nome: (t.buyinNome && String(t.buyinNome).trim()) ? String(t.buyinNome).trim() : null,
+                buyin_duplo_nome: (t.buyinDuploNome && String(t.buyinDuploNome).trim()) ? String(t.buyinDuploNome).trim() : null,
             };
             // Reentrada múltipla (NOVO)
             if (_rmEditAlterado) {
@@ -31027,7 +31076,7 @@ function renderTabFinanceiro() {
     // Buy-in Duplo: só mostra se configurado ou se tem entries
     if ((Number(t.buyinDuploValor) > 0 && Number(t.buyinDuploFichas) > 0) || buyinDuploEntries.length > 0) {
         const bdVal = Number(t.buyinDuploValor || 0);
-        linhas.push({ label: 'Buy-in Duplo', sub: `${buyinDuploEntries.length} × ${formatMoney(bdVal)}`, val: formatMoney(buyinDuploTotal), tipo: 'normal' });
+        linhas.push({ label: _nomeAcaoTorneio(t, 'buyin_duplo', 'Buy-in Duplo'), sub: `${buyinDuploEntries.length} × ${formatMoney(bdVal)}`, val: formatMoney(buyinDuploTotal), tipo: 'normal' });
     }
 
     if (t.reentryAte > 0 || reentryEntries.length > 0) {
@@ -32532,7 +32581,7 @@ function _renderOpcoesEntrada(t, jogadorSelecionadoId) {
         const ehFreeAtual = _isBuyinFree(t) && buyinValorExibido === 0;
         const buyinLabel = ehFreeAtual ? 'GRÁTIS' : `R$ ${buyinValorExibido}`;
         const selo = (valorPromoDisplay !== null) ? ' ★ EARLY BIRD' : '';
-        opts.push(addOpt('buyin', `Buy-in (entrada normal)${selo} — ${buyinLabel}`));
+        opts.push(addOpt('buyin', `${_nomeAcaoTorneio(t, 'buyin', 'Buy-in (entrada normal)')}${selo} — ${buyinLabel}`));
     } else {
         opts.push(`<option value="buyin" disabled style="color:#71717a;">🔒 Buy-in — jogador já está no torneio</option>`);
     }
@@ -32542,9 +32591,9 @@ function _renderOpcoesEntrada(t, jogadorSelecionadoId) {
     const buyinDupFichas = Number(t.buyinDuploFichas || 0);
     if (buyinDupVal > 0 && buyinDupFichas > 0) {
         if (!jogadorJaInscrito) {
-            opts.push(addOpt('buyin_duplo', `Buy-in Duplo — R$ ${buyinDupVal} (${buyinDupFichas.toLocaleString()} fichas)`));
+            opts.push(addOpt('buyin_duplo', `${_nomeAcaoTorneio(t, 'buyin_duplo', 'Buy-in Duplo')} — R$ ${buyinDupVal} (${buyinDupFichas.toLocaleString()} fichas)`));
         } else {
-            opts.push(`<option value="buyin_duplo" disabled style="color:#71717a;">🔒 Buy-in Duplo — jogador já está no torneio</option>`);
+            opts.push(`<option value="buyin_duplo" disabled style="color:#71717a;">🔒 ${_nomeAcaoTorneio(t, 'buyin_duplo', 'Buy-in Duplo')} — jogador já está no torneio</option>`);
         }
     }
 
@@ -32660,7 +32709,7 @@ function _renderCheckboxesEntrada(t, jid, optsLegado, ctx) {
         const ehFreeAtual = _isBuyinFree(t) && valorFinal === 0;
         tiposDisponiveis.push({
             tipo: 'buyin',
-            label: 'Buy-in (entrada normal)',
+            label: _nomeAcaoTorneio(t, 'buyin', 'Buy-in (entrada normal)'),
             valor: valorFinal,
             valorLabel: ehFreeAtual ? 'GRÁTIS' : 'R$ ' + valorFinal.toFixed(2).replace('.', ','),
             valorOriginal: ehPromoAtiva ? valorBuyinEfetivo : null, // pra riscar no card
@@ -32678,7 +32727,7 @@ function _renderCheckboxesEntrada(t, jid, optsLegado, ctx) {
             const trDuplo = _tipoBloqueadoPorTrava(t, 'buyin_duplo');
             tiposDisponiveis.push({
                 tipo: 'buyin_duplo',
-                label: 'Buy-in Duplo',
+                label: _nomeAcaoTorneio(t, 'buyin_duplo', 'Buy-in Duplo'),
                 valor: buyinDupVal,
                 valorLabel: 'R$ ' + buyinDupVal.toFixed(2).replace('.', ','),
                 fichas: buyinDupFichas,
@@ -33395,7 +33444,7 @@ async function _registrarEntradasCombo(t, jid, acoes) {
     // Cada ação precisa estar destravada por nível
     for (const tipo of acoes) {
         const trava = _tipoBloqueadoPorTrava(t, tipo);
-        if (trava.bloqueado) return showToast('🔒 ' + trava.motivo + ' (' + _labelTipoEntry(tipo) + ')');
+        if (trava.bloqueado) return showToast('🔒 ' + trava.motivo + ' (' + _labelTipoEntry(tipo, t) + ')');
     }
 
     // Pelo menos 1 ação precisa estar marcada
@@ -33553,7 +33602,7 @@ async function _registrarEntradasCombo(t, jid, acoes) {
 
         // Transação do valor base
         // V2: usa valorEntryCombo (sem staff); staff vai em tx separada abaixo.
-        const descMap = { buyin:'Buy-in', buyin_duplo:'Buy-in Duplo', rebuy_simples:'Rebuy Simples', rebuy_duplo:'Rebuy Duplo', addon:'Add-on', last_chance:'Last Chance' };
+        const descMap = { buyin:_nomeAcaoTorneio(t,'buyin','Buy-in'), buyin_duplo:_nomeAcaoTorneio(t,'buyin_duplo','Buy-in Duplo'), rebuy_simples:'Rebuy Simples', rebuy_duplo:'Rebuy Duplo', addon:'Add-on', last_chance:'Last Chance' };
         const valorTxCombo = isAdicionalV2Combo ? valorEntryCombo : valorBase;
         if (valorTxCombo > 0) {
             const tipoTx = tipo === 'buyin' ? 'buyin'
@@ -33639,7 +33688,7 @@ async function _registrarEntradasCombo(t, jid, acoes) {
     if (_pnhValorCombo > 0) {
         const _pnhMetodoKeyCombo = (_pnhConfigCombo ? _pnhConfigCombo.metodo : null) || window._pagoNaHoraMetodo || 'pix';
         const metodoInfo = PAYMENT_METHODS[_pnhMetodoKeyCombo] || PAYMENT_METHODS.pix;
-        const _pnhDescMap = { buyin:'Buy-in', buyin_duplo:'Buy-in Duplo', rebuy_simples:'Rebuy Simples', rebuy_duplo:'Rebuy Duplo', addon:'Add-on', last_chance:'Last Chance', reentry:'Re-entry' };
+        const _pnhDescMap = { buyin:_nomeAcaoTorneio(t,'buyin','Buy-in'), buyin_duplo:_nomeAcaoTorneio(t,'buyin_duplo','Buy-in Duplo'), rebuy_simples:'Rebuy Simples', rebuy_duplo:'Rebuy Duplo', addon:'Add-on', last_chance:'Last Chance', reentry:'Re-entry' };
         const labelsCombo = acoesOrdenadas.map(a => _pnhDescMap[a] || a).join(' + ');
         registrarTransacao({
             jogadorId: jid,
@@ -33947,7 +33996,7 @@ async function _registrarEntradaImpl() {
     // Registra transação no caixa (valor BASE da inscrição — addon agora também tem valor)
     // V2: usa valorEntry (sem staff); staff vai em tx separada → soma das duas = valorBase pago.
     // Legado: usa valorBase (cliente paga base + staff por fora).
-    const descMap = { buyin:'Buy-in', buyin_duplo:'Buy-in Duplo', reentry:'Re-entry', rebuy_simples:'Rebuy Simples', rebuy_duplo:'Rebuy Duplo', addon:'Add-on', last_chance:'Last Chance' };
+    const descMap = { buyin:_nomeAcaoTorneio(t,'buyin','Buy-in'), buyin_duplo:_nomeAcaoTorneio(t,'buyin_duplo','Buy-in Duplo'), reentry:'Re-entry', rebuy_simples:'Rebuy Simples', rebuy_duplo:'Rebuy Duplo', addon:'Add-on', last_chance:'Last Chance' };
     const valorTx = isAdicionalV2 ? valorEntry : valorBase;
     if (valorTx > 0) {
         const tipoTx = (tipo === 'buyin' || tipo === 'buyin_duplo') ? 'buyin'
@@ -34064,7 +34113,7 @@ async function _registrarEntradaImpl() {
                     console.log('[COMPROVANTE-SINGLE] disparando _abrirModalPromptImpressao');
                     _abrirModalPromptImpressao({
                         titulo: 'Imprimir comprovante de compra?',
-                        descricao: `${_labelTipoEntry(_compEntry.tipo)} de ${getJogadorNome(_compJid)}`,
+                        descricao: `${_labelTipoEntry(_compEntry.tipo, t)} de ${getJogadorNome(_compJid)}`,
                         onConfirm: () => imprimirComprovanteCompra(t, { entry: _compEntry, jogadorNome: getJogadorNome(_compJid) })
                     });
                 } catch (errComp) { console.error('[COMPROVANTE-SINGLE] erro:', errComp); }
@@ -34572,8 +34621,8 @@ function updateTV(idx) {
     const pwVis = t.pwStatsVisiveis || {};
     const defVis = (k) => pwVis[k] !== undefined ? pwVis[k] : true; // padrão: visível
     const statsStrip = [];
-    if (defVis('buyin'))     statsStrip.push({ label:'BUY IN',   value:buyinsQtd });
-    if (defVis('buyin_duplo') && (Number(t.buyinDuploValor) > 0 || buyinsDuploQtd > 0)) statsStrip.push({ label:'BUY-IN DUPLO', value:buyinsDuploQtd });
+    if (defVis('buyin'))     statsStrip.push({ label:_nomeAcaoTorneio(t, 'buyin', 'BUY IN').toUpperCase(),   value:buyinsQtd });
+    if (defVis('buyin_duplo') && (Number(t.buyinDuploValor) > 0 || buyinsDuploQtd > 0)) statsStrip.push({ label:_nomeAcaoTorneio(t, 'buyin_duplo', 'BUY-IN DUPLO').toUpperCase(), value:buyinsDuploQtd });
     if (defVis('reentry') && reentriesQtd) statsStrip.push({ label:'RE-ENTRY', value:reentriesQtd });
     if (defVis('jackpot') && (t.jackpotValor > 0)) statsStrip.push({ label:'JACKPOT', value:jackpotsQtd });
     if (defVis('rebuy_simples') && (t.rebuyValor > 0 || t.rebuySimples > 0 || rebuysSimplesQtd > 0)) statsStrip.push({ label:'REBUY SIMPLES',  value:rebuysSimplesQtd });
@@ -35030,8 +35079,8 @@ function _renderMiniProLive(t, d) {
     const pwVis = t.pwStatsVisiveis || {};
     const defVis = (k) => pwVis[k] !== undefined ? pwVis[k] : true;
     const stats = [];
-    if (defVis('buyin'))     stats.push({ label: 'BUY IN', value: d.buyinsQtd });
-    if (defVis('buyin_duplo') && (Number(t.buyinDuploValor) > 0 || d.buyinsDuploQtd > 0)) stats.push({ label: 'BUY-IN DUPLO', value: d.buyinsDuploQtd });
+    if (defVis('buyin'))     stats.push({ label: _nomeAcaoTorneio(t, 'buyin', 'BUY IN').toUpperCase(), value: d.buyinsQtd });
+    if (defVis('buyin_duplo') && (Number(t.buyinDuploValor) > 0 || d.buyinsDuploQtd > 0)) stats.push({ label: _nomeAcaoTorneio(t, 'buyin_duplo', 'BUY-IN DUPLO').toUpperCase(), value: d.buyinsDuploQtd });
     if (defVis('reentry') && d.reentriesQtd) stats.push({ label: 'RE-ENTRY', value: d.reentriesQtd });
     if (defVis('jackpot') && (t.jackpotValor > 0)) stats.push({ label: 'JACKPOT', value: d.jackpotsQtd });
     if (defVis('rebuy_simples') && (t.rebuyValor > 0 || t.rebuySimples > 0 || d.rebuysSimplesQtd > 0)) stats.push({ label: 'REBUY SIMPLES', value: d.rebuysSimplesQtd });
@@ -53808,7 +53857,7 @@ async function confirmarEstorno() {
                 jogadorId: dados.jogadorId,
                 tipo: 'estorno',
                 valor: +dados.valor,
-                descricao: `Estorno de ${_getEstornoTipoLabel(dados.tipo).label} · ${t.nome} · ${motivo}`,
+                descricao: `Estorno de ${_nomeAcaoTorneio(t, dados.tipo, _getEstornoTipoLabel(dados.tipo).label)} · ${t.nome} · ${motivo}`,
                 origem: 'torneio',
                 refId: t.id,
             });
@@ -59422,6 +59471,12 @@ function atualizarComprovanteUI() {
       rebuyFichas: original.rebuyFichas || original.rebuySimplesFichas || 0,
       rebuyDuploValor: original.rebuyDuploValor || original.rebuyDuplo || 0,
       rebuyDuploFichas: original.rebuyDuploFichas || 0,
+      buyinDuploValor: original.buyinDuploValor || 0,
+      buyinDuploFichas: original.buyinDuploFichas || 0,
+      buyinDuploNome: original.buyinDuploNome || '',
+      buyinNome: original.buyinNome || '',
+      reentryMultiploMax: (Number(original.reentryMultiploMax) > 1) ? Number(original.reentryMultiploMax) : 0,
+      reentryValor: (original.reentryValor != null) ? Number(original.reentryValor) : null,
       jackpotValor: original.jackpotValor || 0,
       jackpotFichas: original.jackpotFichas || 0,
       jackpot_paga_rake: original.jackpot_paga_rake,
