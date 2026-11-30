@@ -28630,6 +28630,8 @@ function saveTournament() {
     showToast(`🏆 Torneio "${nome}" criado!`);
     // Abrir detalhes direto
     abrirDetalhesTorneio(torneios.length - 1);
+    // Conferência de valores (opção do clube, padrão desligado)
+    try { if (window.ConfTorneio) ConfTorneio.aposCriar(t); } catch (_) {}
 }
 
 let _filtroTorneios = 'ativos'; // 'ativos' | 'aguardando' | 'todos'
@@ -30248,6 +30250,9 @@ function abrirEditarTorneio(idx) {
             '</div>'
             ) : '') +
 
+            // Valores com o torneio rodando (opção do clube "corrigir_valores_torneio", padrão desligado)
+            ((temEntries && window.AjusteTorneio && AjusteTorneio.ativo()) ? (function () { try { return AjusteTorneio.secaoRodando(t); } catch (_) { return ''; } })() : '') +
+
             // Setor: Travas
             '<div class="edit-coll edit-coll-open" id="edit-coll-travas">' +
                 '<div class="edit-coll-head" onclick="_editToggleColl(\'travas\')">' +
@@ -30565,6 +30570,14 @@ async function _salvarEditarTorneio() {
 
     // === EDIÇÃO FINANCEIRA (somente torneios sem entries — aguardando início) ===
     const _editTemEntries = (t.entries && t.entries.length > 0);
+
+    // Valores com o torneio rodando: conferência + (opcional) correção dos lançamentos anteriores.
+    // Se o operador voltar ou a correção falhar, nada é salvo.
+    if (_editTemEntries && window.AjusteTorneio && document.getElementById('aj-v-buyin')) {
+        let _ajOk = false;
+        try { _ajOk = await AjusteTorneio.processarSalvar(t); } catch (e) { console.warn('[AJUSTE] salvar:', e); showToast('⚠️ Não foi possível conferir os valores'); }
+        if (!_ajOk) return;
+    }
     let _finAlterado = false;
     let _rmEditAlterado = false; // Reentrada múltipla (NOVO) — tratado à parte do bloco financeiro
     const _finAntes = {};
@@ -31626,6 +31639,12 @@ async function toggleTimer(idx) {
     // (rodando passando de false → true E ainda não tem iniciadoEm).
     // Torneios já iniciados podem pausar/retomar à vontade — só conta a primeira vez.
     if (!t.rodando && !t.iniciadoEm) {
+        // Conferência de valores antes de iniciar (opção do clube, padrão desligado)
+        if (window.ConfTorneio && ConfTorneio.ativo()) {
+            let _confOk = true;
+            try { _confOk = await ConfTorneio.antesDeIniciar(t); } catch (_) { _confOk = true; }
+            if (!_confOk) return;
+        }
         const podeIniciar = await _verificarLimiteTorneiosMensal();
         if (!podeIniciar) return; // bloqueado, modal já foi mostrado
     }
@@ -58842,6 +58861,7 @@ if (typeof localStorage !== 'undefined' && localStorage.getItem('ps_debug') === 
 <script src="/stackos-pix.js?v=3" defer></script>
 <script src="/stackos-blinds-editor.js?v=2" defer></script>
 <script src="/stackos-mesas.js?v=4" defer></script>
+<script src="/stackos-ajustes-torneio.js?v=1" defer></script>
 <script src="/tv-som.js"></script>
 <style>
 #cfg-somtv .somtv-opts button { text-align:left; line-height:1.3; font-family:inherit; font-weight:700; font-size:.78rem; cursor:pointer; border-radius:.55rem; padding:.6rem .7rem; border:1px solid #27272a; background:#18181b; color:#e4e4e7; }
