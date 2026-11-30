@@ -452,14 +452,16 @@
 
     // ---------------- opção nas Configurações ----------------
     function cardOpcao() {
-        const aba = document.getElementById('cfg-preferencias') || document.getElementById('cfg-clube');
+        // Fica junto com os outros recursos (Configurações → Torneios → Recursos)
+        const aba = document.getElementById('cfg-trn-recursos') || document.getElementById('cfg-preferencias') || document.getElementById('cfg-clube');
         if (!aba || !ehAdmin() || document.getElementById('cfg-unificar-card')) return;
         const card = document.createElement('div');
         card.id = 'cfg-unificar-card';
-        card.style.cssText = 'margin:1rem 0;padding:1rem;background:#14141a;border:1px solid #27272a;border-radius:.6rem;';
+        card.style.cssText = 'margin-bottom:1rem;padding:1rem;background:#14141a;border:1px solid #27272a;border-radius:.6rem;';
         card.innerHTML = '<label style="display:flex;gap:.6rem;align-items:flex-start;cursor:pointer"><input type="checkbox" style="width:18px;height:18px;margin-top:2px;accent-color:#f5d572">' +
-            '<span><b>👥 Unificar e inutilizar cadastros de jogadores</b><br><span style="font-size:.78rem;color:#a1a1aa">Mostra possíveis cadastros duplicados na tela Jogadores, permite unificar (tudo passa para um cadastro só) e inutilizar cadastros criados por engano. Só administrador. Bloqueia se houver torneio, cash ou comanda em aberto.</span></span></label>';
-        aba.appendChild(card);
+            '<span><b>👥 Unificar e inutilizar cadastros</b><br><span style="font-size:.78rem;color:#a1a1aa">Mostra possíveis cadastros duplicados na tela Jogadores, permite unificar (tudo passa para um cadastro só) e inutilizar cadastros criados por engano. Só administrador. Bloqueia se houver torneio, cash ou comanda em aberto.</span></span></label>';
+        const ref = document.getElementById('cfg-aj-torneio-card');
+        if (ref && ref.parentNode === aba) ref.insertAdjacentElement('afterend', card); else aba.appendChild(card);
         const cb = card.querySelector('input');
         cb.checked = flag();
         cb.addEventListener('change', async () => {
