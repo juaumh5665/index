@@ -75,23 +75,23 @@
             '.ajd-sec{font-size:.66rem;font-weight:800;color:#a1a1aa;text-transform:uppercase;letter-spacing:.06em}' +
             '.ajd-tag{font-size:.62rem;font-weight:800;padding:.1rem .4rem;border-radius:.3rem;white-space:nowrap}' +
             '.ajd-tag.ab{background:rgba(56,189,248,.12);color:#7dd3fc}.ajd-tag.cr{background:rgba(34,197,94,.12);color:#86efac}' +
-            '.aj-intro{font-size:.82rem;color:#c4c4cc;line-height:1.55;margin-bottom:.85rem}' +
-            '.aj-card{border:1px solid #2a2a30;border-radius:.6rem;padding:.75rem .85rem;margin-bottom:.6rem;background:#131316}' +
-            '.aj-card.tem{border-color:rgba(245,158,11,.35);background:rgba(245,158,11,.03)}' +
-            '.aj-card-h{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.55rem}' +
-            '.aj-card-t{font-size:1rem;font-weight:800;color:#fafafa}.aj-card-t small{font-size:.72rem;color:#71717a;font-weight:600}' +
-            '.aj-pill{font-size:.75rem;font-weight:800;padding:.22rem .6rem;border-radius:999px;white-space:nowrap}' +
+            '.aj-intro{font-size:.78rem;color:#c4c4cc;line-height:1.55;margin-bottom:.85rem}' +
+            '.aj-tab{border:1px solid #27272a;border-radius:.5rem;overflow:hidden;margin-bottom:.7rem}' +
+            '.aj-row{display:grid;grid-template-columns:minmax(0,1.35fr) 1fr 1fr;gap:.6rem;align-items:start;padding:.55rem .75rem;border-top:1px solid #1f1f23}' +
+            '.aj-row:first-child{border-top:none}.aj-row.tem{background:rgba(245,158,11,.035)}' +
+            '.aj-head{padding:.4rem .75rem;background:#131316;font-size:.68rem;font-weight:700;color:#71717a;text-transform:uppercase;letter-spacing:.05em}' +
+            '.aj-nome{display:flex;flex-direction:column;align-items:flex-start;gap:.25rem;padding-top:.3rem;min-width:0}.aj-nome b{font-size:.9rem;color:#fafafa}' +
+            '.aj-pill{font-size:.68rem;font-weight:800;padding:.1rem .5rem;border-radius:999px;white-space:nowrap}' +
             '.aj-pill.am{background:rgba(245,158,11,.15);color:#fbbf24;border:1px solid rgba(245,158,11,.4)}' +
             '.aj-pill.gr{background:rgba(113,113,122,.12);color:#a1a1aa;border:1px solid #3f3f46}' +
-            '.aj-card-g{display:grid;grid-template-columns:1fr 1fr;gap:.7rem}@media(max-width:560px){.aj-card-g{grid-template-columns:1fr}}' +
-            '.aj-lbl{display:block;font-size:.74rem;font-weight:700;color:#a1a1aa;margin-bottom:.3rem;text-transform:uppercase;letter-spacing:.04em}' +
-            '.aj-in{font-size:1.15rem!important;font-weight:700;padding:.65rem .8rem!important;font-variant-numeric:tabular-nums}' +
+            '.aj-in{font-size:.95rem!important;font-weight:700;font-variant-numeric:tabular-nums}' +
             '.aj-in.trav{opacity:1!important;color:#8a8a93!important;background:#0c0c0f!important;border-style:dashed!important;cursor:not-allowed}' +
-            '.aj-st{font-size:.76rem;font-weight:700;margin-top:.35rem}.aj-st.lk{color:#f87171}.aj-st.ok{color:#4ade80}' +
-            '.aj-trav{border:1px solid rgba(239,68,68,.35);background:rgba(239,68,68,.05);border-radius:.6rem;padding:.75rem .85rem;margin-top:.2rem}' +
-            '.aj-trav-t{font-size:.9rem;font-weight:800;color:#fca5a5;margin-bottom:.5rem}' +
-            '.aj-chips{display:flex;flex-wrap:wrap;gap:.4rem}.aj-chips span{font-size:.8rem;color:#d4d4d8;background:#18181b;border:1px solid #3f3f46;border-radius:.45rem;padding:.3rem .6rem}.aj-chips b{color:#fff}' +
-            '.aj-trav-s{font-size:.76rem;color:#a1a1aa;margin-top:.5rem}';
+            '.aj-st{font-size:.7rem;font-weight:700;margin-top:.2rem}.aj-st.lk{color:#f87171}.aj-st.ok{color:#4ade80}' +
+            '@media(max-width:560px){.aj-row{grid-template-columns:1fr 1fr}.aj-nome{grid-column:1/-1;flex-direction:row;align-items:center}.aj-head{display:none}}' +
+            '.aj-trav{border:1px solid rgba(239,68,68,.3);background:rgba(239,68,68,.04);border-radius:.5rem;padding:.6rem .75rem}' +
+            '.aj-trav-t{font-size:.8rem;font-weight:800;color:#fca5a5;margin-bottom:.4rem}' +
+            '.aj-chips{display:flex;flex-wrap:wrap;gap:.4rem}.aj-chips span{font-size:.76rem;color:#d4d4d8;background:#18181b;border:1px solid #3f3f46;border-radius:.45rem;padding:.3rem .6rem}.aj-chips b{color:#fff}' +
+            '.aj-trav-s{font-size:.72rem;color:#a1a1aa;margin-top:.5rem}';
         document.head.appendChild(s);
     }
     function dialogo(titulo, sub, corpo, botoes) {
@@ -232,6 +232,7 @@
                 '<span class="edit-coll-status" style="color:#f59e0b;font-size:.75rem;font-weight:700;">Com conferência</span>' +
             '</div><div class="edit-coll-body">' +
             '<div class="aj-intro">Ao salvar, o sistema mostra o que muda. Se já existem compras com o valor antigo, você escolhe entre <b>manter como estão</b> ou <b>corrigir</b>' + (ehAdmin() ? '' : ' (corrigir os anteriores é só para administrador)') + '.</div>';
+        h += '<div class="aj-tab"><div class="aj-row aj-head"><span>Tipo</span><span>Valor R$</span><span>Fichas</span></div>';
         CAMPOS.forEach(c => {
             const lanc = lancados(t, c.tipo);
             const n = lanc.length;
@@ -241,16 +242,14 @@
             const pillLanc = n
                 ? '<span class="aj-pill am">' + n + ' lançado' + (n > 1 ? 's' : '') + '</span>'
                 : '<span class="aj-pill gr">nenhum lançado</span>';
-            h += '<div class="aj-card' + (n ? ' tem' : '') + '">' +
-                '<div class="aj-card-h"><span class="aj-card-t">' + esc(nome) + (nome !== c.label ? ' <small>(' + c.label + ')</small>' : '') + '</span>' + pillLanc + '</div>' +
-                '<div class="aj-card-g">' +
-                    '<div><label class="aj-lbl">Valor R$</label>' +
-                    '<input id="aj-v-' + c.k + '" class="inp aj-in" type="number" min="0" step="0.01" value="' + v + '"></div>' +
-                    '<div><label class="aj-lbl">Fichas' + (c.fichasTravadas ? ' (stack inicial)' : '') + '</label>' +
-                    '<input id="aj-f-' + c.k + '" class="inp aj-in' + (travaF ? ' trav' : '') + '" type="number" min="0" value="' + fichasDe(t, c) + '"' + (travaF ? ' disabled' : '') + '>' +
-                    '<div class="aj-st ' + (travaF ? 'lk' : 'ok') + '">' + (travaF ? '🔒 Travado: já existem compras' : '✏️ Pode editar: nenhuma compra') + '</div></div>' +
-                '</div></div>';
+            h += '<div class="aj-row' + (n ? ' tem' : '') + '">' +
+                '<div class="aj-nome"><b>' + esc(nome) + '</b>' + pillLanc + '</div>' +
+                '<div><input id="aj-v-' + c.k + '" class="inp aj-in" type="number" min="0" step="0.01" value="' + v + '" aria-label="' + esc(nome) + ' valor"></div>' +
+                '<div><input id="aj-f-' + c.k + '" class="inp aj-in' + (travaF ? ' trav' : '') + '" type="number" min="0" value="' + fichasDe(t, c) + '"' + (travaF ? ' disabled' : '') + ' aria-label="' + esc(nome) + ' fichas">' +
+                '<div class="aj-st ' + (travaF ? 'lk' : 'ok') + '">' + (travaF ? '🔒 travado' + (c.fichasTravadas ? ' (stack)' : '') : '✏️ editável') + '</div></div>' +
+                '</div>';
         });
+        h += '</div>';
         h += '<div class="aj-trav"><div class="aj-trav-t">🔒 Travados com o torneio rodando</div>' +
             '<div class="aj-chips"><span>Rake <b>' + num(t.rake) + '%</b></span><span>Taxa adm <b>' + fm(t.taxaAdm) + '</b></span><span>Staff <b>' + esc(staffTxt(t)) + '</b></span><span>Stack inicial <b>' + fx(t.stack) + '</b></span></div>' +
             '<div class="aj-trav-s">Eles mudariam as contas das compras já feitas.</div>' +
