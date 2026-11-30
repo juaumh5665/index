@@ -170,7 +170,7 @@
         if (!sim) return;
         const t0 = (torneios || []).find(x => x.id === sim.tid);
         if (!t0) return;
-        const antigos = sim.lanc.map(l => ({ jid: l.entry.jogadorId, tipo: l.entry.tipo, nome: l.nome, combo: l.combo || null, nivel: l.nivel }));
+        const antigos = sim.lanc.map(l => ({ jid: l.entry.jogadorId, tipo: l.entry.tipo, nome: l.nome, combo: l.combo || null, rm: l.rm || 0, nivel: l.nivel }));
         const t = JSON.parse(JSON.stringify(t0));
         t.entries = []; t.eliminados = []; t.jackpotCompras = []; t.estornos = []; t.mesas = []; t.bounties = {};
         sim.t = t; sim.lanc = []; sim.kos = [];
@@ -181,6 +181,7 @@
             if (!a.combo) return lancar(a.tipo, a.jid, a.nome, true);
             if (feitos.has(a.combo)) return;
             feitos.add(a.combo);
+            if (a.rm) return lancarReentradaMult(a.rm, a.jid, a.nome, true);
             lancarComboPara(antigos.filter(x => x.combo === a.combo).map(x => x.tipo), a.jid, a.nome);
         });
         sim.nivel = nivelAtualSel; aplicarNivel(sim.t, nivelAtualSel);
@@ -229,6 +230,43 @@
             sim.lanc.push({ entry: r.entry, nome, total: r.total, combo: key, nivel: sim.nivel });
         });
     }
+    // REENTRADA MÚLTIPLA (Nx): mesma regra do lançamento real (_registrarReentradaMultipla):
+    // N entries 'reentry' com o mesmo comboId, taxa adm 0, staff fixo só na 1ª entry.
+    function rmMax(t) { try { return (typeof _rmMaxTorneio === 'function') ? _rmMaxTorneio(t) : 0; } catch (_) { return 0; } }
+    function rmPreco(t, n) {
+        const r = montarEntry(t, '__preco__', 'reentry');
+        const isV2 = _isStaffFixoAdicionalV2(t);
+        const unit = r.total - (isV2 ? 0 : (Number(r.entry.staff) || 0)) - (Number(r.entry.taxaAdm) || 0);
+        return Math.round((unit * n + (isV2 ? 0 : (Number(r.entry.staff) || 0))) * 100) / 100;
+    }
+    function lancarReentradaMult(n, jidF, nomeF, silencioso) {
+        if (!sim) return;
+        const t = sim.t;
+        n = Math.floor(Number(n) || 0);
+        if (n < 1 || (!jidF && n > rmMax(t))) return;
+        const elim = (t.eliminados || []).length ? t.eliminados[t.eliminados.length - 1] : null;
+        const ultimo = sim.lanc.length ? sim.lanc[sim.lanc.length - 1] : null;
+        const jid = jidF || (elim ? elim.jogadorId : (ultimo ? ultimo.entry.jogadorId : null));
+        if (!jid) return showToast('⚠️ Lance um buy-in antes — a re-entry é para quem já entrou no torneio');
+        const nome = nomeF || (elim ? nomeDe(jid) : ultimo.nome);
+        t.eliminados = (t.eliminados || []).filter(e => e.jogadorId !== jid);
+        const key = 'rm-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+        const isV2 = _isStaffFixoAdicionalV2(t);
+        for (let i = 0; i < n; i++) {
+            const r = montarEntry(t, jid, 'reentry');
+            const staff = Number(r.entry.staff) || 0;
+            const valorBase = isV2 ? (r.entry.valor + staff) : r.entry.valor;
+            r.entry.taxaAdm = 0;
+            r.entry.comboId = key;
+            r.entry.ts = Date.now() + i;
+            let total = valorBase;
+            if (i > 0) { r.entry.staff = 0; r.entry.valor = valorBase; }
+            else if (!isV2) total += staff;
+            t.entries.push(r.entry);
+            sim.lanc.push({ entry: r.entry, nome, total, combo: key, rm: n, nivel: sim.nivel });
+        }
+        if (!silencioso) render();
+    }
     function lancarCombo() {
         if (!sim) return;
         const tipos = [...document.querySelectorAll('[data-sim-combo]:checked')].map(c => c.dataset.simCombo);
@@ -266,7 +304,10 @@
         if (!l || typeof gerarComprovanteCompra !== 'function') return;
         let txt = '';
         try {
-            if (l.combo && typeof gerarComprovanteCombo === 'function') {
+            if (l.rm > 1 && typeof gerarComprovanteReentradaMultipla === 'function') {
+                const ents = sim.lanc.filter(x => x.combo === l.combo).map(x => x.entry);
+                txt = gerarComprovanteReentradaMultipla(sim.t, { entries: ents, jogadorNome: l.nome });
+            } else if (l.combo && typeof gerarComprovanteCombo === 'function') {
                 const ents = sim.lanc.filter(x => x.combo === l.combo).map(x => x.entry);
                 txt = ents.length > 1 ? gerarComprovanteCombo(sim.t, { entries: ents, jogadorNome: l.nome })
                                       : gerarComprovanteCompra(sim.t, { entry: l.entry, jogadorNome: l.nome });
@@ -319,7 +360,7 @@
         const linhas = sim.lanc.map((l, i) => {
             const lbl = (typeof _labelTipoEntry === 'function') ? _labelTipoEntry(l.entry.tipo) : l.entry.tipo;
             return '<div style="display:grid;grid-template-columns:1fr auto auto auto;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid #222;font-size:13px">' +
-                '<span>' + esc(l.nome) + ' · ' + esc(lbl) + (l.entry.isPromo ? ' PROMO' : '') + (l.combo ? ' <span style="font-size:10px;background:#3b2a05;color:#fcd34d;border-radius:999px;padding:1px 6px">COMBO</span>' : '') + '<br><span style="font-size:11px;color:#71717a">' + esc(rotuloNivel(t, l.nivel)) + '</span></span>' +
+                '<span>' + esc(l.nome) + ' · ' + esc(lbl) + (l.entry.isPromo ? ' PROMO' : '') + (l.combo ? ' <span style="font-size:10px;background:#3b2a05;color:#fcd34d;border-radius:999px;padding:1px 6px">' + (l.rm ? ('RE-ENTRY ' + l.rm + 'x') : 'COMBO') + '</span>' : '') + '<br><span style="font-size:11px;color:#71717a">' + esc(rotuloNivel(t, l.nivel)) + '</span></span>' +
                 '<span style="font-variant-numeric:tabular-nums;color:#d4d4d8">' + fm(l.total) + ' · ' + fmtN(fichasDaEntry(t, l.entry)) + ' fichas</span>' +
                 '<button data-sim-comp="' + i + '" style="background:#27272a;border:1px solid #3f3f46;color:#e4e4e7;border-radius:6px;padding:4px 8px;cursor:pointer;font-size:12px">🧾</button>' +
                 '<button data-sim-rm="' + i + '" style="background:none;border:0;color:#fca5a5;cursor:pointer;font-size:14px" title="Remover">✕</button></div>';
@@ -354,6 +395,13 @@
                         '</div>' +
                         '<button id="sim-combo" style="margin-top:8px;width:100%;padding:9px;border-radius:8px;border:0;background:#a16207;color:#fff;font-weight:700;cursor:pointer">+ Lançar combo</button>' +
                     '</div>' +
+                    (rmMax(t) > 0 ? ('<div style="margin-top:10px;padding:10px;border:1px solid #3f3f46;border-radius:8px;background:#0f0f14">' +
+                        '<div style="font-size:11px;color:#fcd34d;font-weight:700;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px">Reentrada múltipla (até ' + rmMax(t) + 'x)</div>' +
+                        '<div style="display:grid;grid-template-columns:repeat(' + Math.min(5, rmMax(t)) + ',1fr);gap:6px">' +
+                            Array.from({ length: rmMax(t) }, (_, i) => i + 1).map(n => { let p = null; try { p = rmPreco(t, n); } catch (_) {} return '<button data-sim-rm-n="' + n + '" style="padding:8px 4px;border-radius:8px;border:0;background:#a16207;color:#fff;font-weight:700;cursor:pointer;font-size:13px">' + n + 'x' + (p != null ? '<br><span style="font-size:11px;font-weight:600;opacity:.9">' + fm(p) + '</span>' : '') + '</button>'; }).join('') +
+                        '</div>' +
+                        '<div style="font-size:11px;color:#71717a;margin-top:6px">Vai para o último jogador eliminado (ou o último lançado). Igual ao real: um lançamento, um comprovante, sem taxa adm.</div>' +
+                    '</div>') : '') +
                     '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><input id="sim-qtd" type="number" min="1" max="300" value="20" style="width:80px;background:#0f0f14;border:1px solid #3f3f46;color:#e4e4e7;border-radius:8px;padding:8px">' +
                     '<select id="sim-qtd-tipo" style="background:#0f0f14;border:1px solid #3f3f46;color:#e4e4e7;border-radius:8px;padding:8px">' + TIPOS.map(([k, l]) => '<option value="' + k + '">' + l + '</option>').join('') + '</select>' +
                     '<button id="sim-gerar" style="flex:1;padding:8px;border-radius:8px;border:1px solid #3f3f46;background:#18181b;color:#e4e4e7;cursor:pointer">⚡ Gerar em lote</button></div>' +
@@ -388,6 +436,7 @@
             if (b.dataset.simRm != null) return remover(Number(b.dataset.simRm));
             if (b.id === 'sim-gerar') return gerarVarios();
             if (b.id === 'sim-combo') return lancarCombo();
+            if (b.dataset.simRmN) return lancarReentradaMult(Number(b.dataset.simRmN));
             if (b.id === 'sim-ko-btn') return eliminarSim();
             if (b.dataset.simUnelim != null) return desfazerElimSim(Number(b.dataset.simUnelim));
             if (b.id === 'sim-limpar') return limpar();
