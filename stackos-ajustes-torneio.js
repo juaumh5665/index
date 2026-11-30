@@ -49,34 +49,49 @@
         s.id = 'ajd-css';
         s.textContent =
             '.ajd{position:fixed;inset:0;z-index:10050;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.72);backdrop-filter:blur(3px);padding:16px}' +
-            '.ajd-b{background:#18181b;border:1px solid #27272a;border-radius:.85rem;width:100%;max-width:620px;max-height:90vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.6);font-family:inherit;color:#e4e4e7}' +
+            '.ajd-b{background:#18181b;border:1px solid #27272a;border-radius:.85rem;width:100%;max-width:720px;max-height:92vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.6);font-family:inherit;color:#e4e4e7}' +
             '.ajd-h{padding:1rem 1.25rem;border-bottom:1px solid #27272a;position:sticky;top:0;background:#18181b;z-index:1}' +
-            '.ajd-h h3{margin:0;font-size:1rem;color:#fafafa}.ajd-h div{font-size:.74rem;color:#71717a;margin-top:.15rem}' +
+            '.ajd-h h3{margin:0;font-size:1.15rem;color:#fafafa}.ajd-h div{font-size:.82rem;color:#71717a;margin-top:.15rem}' +
             '.ajd-c{padding:1rem 1.25rem;display:flex;flex-direction:column;gap:.75rem}' +
             '.ajd-f{padding:.85rem 1.25rem;border-top:1px solid #27272a;display:flex;gap:.5rem;justify-content:flex-end;flex-wrap:wrap;position:sticky;bottom:0;background:#18181b}' +
-            '.ajd-btn{padding:.6rem 1rem;border-radius:.5rem;border:1px solid #27272a;background:transparent;color:#a1a1aa;font-weight:700;font-size:.8rem;cursor:pointer;font-family:inherit}' +
+            '.ajd-btn{padding:.7rem 1.1rem;border-radius:.5rem;border:1px solid #27272a;background:transparent;color:#a1a1aa;font-weight:700;font-size:.9rem;cursor:pointer;font-family:inherit}' +
             '.ajd-btn.ok{background:#16a34a;border-color:#16a34a;color:#fff}.ajd-btn.gold{background:#d97706;border-color:#d97706;color:#fff}' +
             '.ajd-btn:disabled{opacity:.5;cursor:not-allowed}' +
-            '.ajd-ok,.ajd-warn,.ajd-bad,.ajd-info{padding:.6rem .8rem;border-radius:.5rem;font-size:.76rem;line-height:1.55}' +
+            '.ajd-ok,.ajd-warn,.ajd-bad,.ajd-info{padding:.6rem .8rem;border-radius:.5rem;font-size:.86rem;line-height:1.55}' +
             '.ajd-ok{background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.28);color:#bbf7d0}' +
             '.ajd-warn{background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.3);color:#fde68a}' +
             '.ajd-bad{background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.3);color:#fecaca}' +
             '.ajd-info{background:#0f0f12;border:1px solid #27272a;color:#a1a1aa}' +
-            '.ajd-t{width:100%;border-collapse:collapse;font-size:.76rem}.ajd-t th{text-align:left;color:#71717a;font-size:.62rem;text-transform:uppercase;letter-spacing:.05em;padding:.35rem .4rem;border-bottom:1px solid #27272a;font-weight:700}' +
+            '.ajd-t{width:100%;border-collapse:collapse;font-size:.86rem}.ajd-t th{text-align:left;color:#71717a;font-size:.62rem;text-transform:uppercase;letter-spacing:.05em;padding:.35rem .4rem;border-bottom:1px solid #27272a;font-weight:700}' +
             '.ajd-t td{padding:.45rem .4rem;border-bottom:1px solid #1f1f23;vertical-align:top}.ajd-t td.n{font-variant-numeric:tabular-nums;white-space:nowrap}' +
             '.ajd-t tr.al td{background:rgba(245,158,11,.07)}' +
-            '.ajd-opt{display:flex;gap:.55rem;align-items:flex-start;border:1px solid #27272a;border-radius:.55rem;padding:.6rem .75rem;cursor:pointer;font-size:.8rem}' +
-            '.ajd-opt input{margin-top:3px;accent-color:#f59e0b}.ajd-opt small{display:block;color:#71717a;margin-top:2px}' +
+            '.ajd-opt{display:flex;gap:.6rem;align-items:flex-start;border:1px solid #27272a;border-radius:.55rem;padding:.7rem .85rem;cursor:pointer;font-size:.9rem}' +
+            '.ajd-opt input{margin-top:3px;accent-color:#f59e0b}.ajd-opt small{display:block;color:#8a8a93;margin-top:2px;font-size:.8rem}' +
             '.ajd-item{border:1px solid #27272a;border-radius:.6rem;padding:.75rem;display:flex;flex-direction:column;gap:.5rem;background:#131316}' +
             '.ajd-old{color:#f87171;text-decoration:line-through}.ajd-new{color:#4ade80;font-weight:800}' +
             '.ajd-res{display:grid;grid-template-columns:repeat(4,1fr);gap:.45rem}@media(max-width:560px){.ajd-res{grid-template-columns:1fr 1fr}}' +
-            '.ajd-res div{background:#0f0f12;border:1px solid #27272a;border-radius:.5rem;padding:.45rem .55rem;font-size:.64rem;color:#71717a}' +
-            '.ajd-res b{display:block;font-size:.78rem;color:#e4e4e7;font-variant-numeric:tabular-nums;margin-top:2px}' +
+            '.ajd-res div{background:#0f0f12;border:1px solid #27272a;border-radius:.5rem;padding:.5rem .6rem;font-size:.72rem;color:#71717a}' +
+            '.ajd-res b{display:block;font-size:.9rem;color:#e4e4e7;font-variant-numeric:tabular-nums;margin-top:2px}' +
             '.ajd-sec{font-size:.66rem;font-weight:800;color:#a1a1aa;text-transform:uppercase;letter-spacing:.06em}' +
             '.ajd-tag{font-size:.62rem;font-weight:800;padding:.1rem .4rem;border-radius:.3rem;white-space:nowrap}' +
             '.ajd-tag.ab{background:rgba(56,189,248,.12);color:#7dd3fc}.ajd-tag.cr{background:rgba(34,197,94,.12);color:#86efac}' +
-            '.aj-rod-row{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;align-items:end;margin-bottom:.5rem}' +
-            '.aj-rod-row .q{font-size:.64rem;color:#71717a;margin-top:.2rem}';
+            '.aj-intro{font-size:.82rem;color:#c4c4cc;line-height:1.55;margin-bottom:.85rem}' +
+            '.aj-card{border:1px solid #2a2a30;border-radius:.6rem;padding:.75rem .85rem;margin-bottom:.6rem;background:#131316}' +
+            '.aj-card.tem{border-color:rgba(245,158,11,.35);background:rgba(245,158,11,.03)}' +
+            '.aj-card-h{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.55rem}' +
+            '.aj-card-t{font-size:1rem;font-weight:800;color:#fafafa}.aj-card-t small{font-size:.72rem;color:#71717a;font-weight:600}' +
+            '.aj-pill{font-size:.75rem;font-weight:800;padding:.22rem .6rem;border-radius:999px;white-space:nowrap}' +
+            '.aj-pill.am{background:rgba(245,158,11,.15);color:#fbbf24;border:1px solid rgba(245,158,11,.4)}' +
+            '.aj-pill.gr{background:rgba(113,113,122,.12);color:#a1a1aa;border:1px solid #3f3f46}' +
+            '.aj-card-g{display:grid;grid-template-columns:1fr 1fr;gap:.7rem}@media(max-width:560px){.aj-card-g{grid-template-columns:1fr}}' +
+            '.aj-lbl{display:block;font-size:.74rem;font-weight:700;color:#a1a1aa;margin-bottom:.3rem;text-transform:uppercase;letter-spacing:.04em}' +
+            '.aj-in{font-size:1.15rem!important;font-weight:700;padding:.65rem .8rem!important;font-variant-numeric:tabular-nums}' +
+            '.aj-in.trav{opacity:1!important;color:#8a8a93!important;background:#0c0c0f!important;border-style:dashed!important;cursor:not-allowed}' +
+            '.aj-st{font-size:.76rem;font-weight:700;margin-top:.35rem}.aj-st.lk{color:#f87171}.aj-st.ok{color:#4ade80}' +
+            '.aj-trav{border:1px solid rgba(239,68,68,.35);background:rgba(239,68,68,.05);border-radius:.6rem;padding:.75rem .85rem;margin-top:.2rem}' +
+            '.aj-trav-t{font-size:.9rem;font-weight:800;color:#fca5a5;margin-bottom:.5rem}' +
+            '.aj-chips{display:flex;flex-wrap:wrap;gap:.4rem}.aj-chips span{font-size:.8rem;color:#d4d4d8;background:#18181b;border:1px solid #3f3f46;border-radius:.45rem;padding:.3rem .6rem}.aj-chips b{color:#fff}' +
+            '.aj-trav-s{font-size:.76rem;color:#a1a1aa;margin-top:.5rem}';
         document.head.appendChild(s);
     }
     function dialogo(titulo, sub, corpo, botoes) {
@@ -213,23 +228,33 @@
         css();
         let h = '<div class="edit-coll edit-coll-open" id="edit-coll-ajrod">' +
             '<div class="edit-coll-head" onclick="_editToggleColl(\'ajrod\')">' +
-                '<div style="display:flex;align-items:center;gap:.5rem;"><span class="edit-chev">▶</span><i class="fa-solid fa-dollar-sign" style="color:#f59e0b;font-size:.8rem;"></i><span>Valores (torneio em andamento)</span></div>' +
-                '<span class="edit-coll-status" style="color:#f59e0b;font-size:.7rem;">Com conferência</span>' +
+                '<div style="display:flex;align-items:center;gap:.5rem;font-size:.95rem;font-weight:700;"><span class="edit-chev">▶</span><i class="fa-solid fa-dollar-sign" style="color:#f59e0b;"></i><span>Valores (torneio em andamento)</span></div>' +
+                '<span class="edit-coll-status" style="color:#f59e0b;font-size:.75rem;font-weight:700;">Com conferência</span>' +
             '</div><div class="edit-coll-body">' +
-            '<div style="font-size:.7rem;color:#a1a1aa;line-height:1.5;margin-bottom:.7rem;">Ao salvar, o sistema mostra o que muda. Se já existem compras com o valor antigo, você escolhe entre manter como estão ou corrigir' + (ehAdmin() ? '' : ' (corrigir os anteriores é só para administrador)') + '.</div>';
+            '<div class="aj-intro">Ao salvar, o sistema mostra o que muda. Se já existem compras com o valor antigo, você escolhe entre <b>manter como estão</b> ou <b>corrigir</b>' + (ehAdmin() ? '' : ' (corrigir os anteriores é só para administrador)') + '.</div>';
         CAMPOS.forEach(c => {
-            const n = lancados(t, c.tipo).length;
+            const lanc = lancados(t, c.tipo);
+            const n = lanc.length;
             const travaF = c.fichasTravadas || n > 0;
-            h += '<div class="aj-rod-row"><div><label class="inp-label">' + c.label + ' R$</label>' +
-                '<input id="aj-v-' + c.k + '" class="inp" type="number" min="0" step="0.01" value="' + valorDe(t, c) + '">' +
-                '<div class="q">' + (n ? n + ' lançado' + (n > 1 ? 's' : '') : 'nenhum lançado') + '</div></div>' +
-                '<div><label class="inp-label">Fichas' + (c.fichasTravadas ? ' (stack)' : '') + '</label>' +
-                '<input id="aj-f-' + c.k + '" class="inp" type="number" min="0" value="' + fichasDe(t, c) + '"' + (travaF ? ' disabled style="opacity:.55"' : '') + '>' +
-                '<div class="q">' + (travaF ? '🔒 travado: já existem compras' : 'editável (nenhuma compra)') + '</div></div></div>';
+            const v = valorDe(t, c);
+            const nome = (typeof _nomeAcaoTorneio === 'function' && (c.tipo === 'buyin' || c.tipo === 'buyin_duplo')) ? _nomeAcaoTorneio(t, c.tipo, c.label) : c.label;
+            const pillLanc = n
+                ? '<span class="aj-pill am">' + n + ' lançado' + (n > 1 ? 's' : '') + '</span>'
+                : '<span class="aj-pill gr">nenhum lançado</span>';
+            h += '<div class="aj-card' + (n ? ' tem' : '') + '">' +
+                '<div class="aj-card-h"><span class="aj-card-t">' + esc(nome) + (nome !== c.label ? ' <small>(' + c.label + ')</small>' : '') + '</span>' + pillLanc + '</div>' +
+                '<div class="aj-card-g">' +
+                    '<div><label class="aj-lbl">Valor R$</label>' +
+                    '<input id="aj-v-' + c.k + '" class="inp aj-in" type="number" min="0" step="0.01" value="' + v + '"></div>' +
+                    '<div><label class="aj-lbl">Fichas' + (c.fichasTravadas ? ' (stack inicial)' : '') + '</label>' +
+                    '<input id="aj-f-' + c.k + '" class="inp aj-in' + (travaF ? ' trav' : '') + '" type="number" min="0" value="' + fichasDe(t, c) + '"' + (travaF ? ' disabled' : '') + '>' +
+                    '<div class="aj-st ' + (travaF ? 'lk' : 'ok') + '">' + (travaF ? '🔒 Travado: já existem compras' : '✏️ Pode editar: nenhuma compra') + '</div></div>' +
+                '</div></div>';
         });
-        h += '<div style="font-size:.7rem;color:#71717a;line-height:1.5;padding:.55rem .7rem;background:#131316;border:1px solid #27272a;border-radius:.4rem;">' +
-            '🔒 Continuam travados com o torneio rodando: <b style="color:#a1a1aa">Rake ' + num(t.rake) + '%</b>, <b style="color:#a1a1aa">Taxa adm ' + fm(t.taxaAdm) + '</b>, <b style="color:#a1a1aa">Staff (' + esc(staffTxt(t)) + ')</b> e stack inicial. Eles mudariam as contas das compras já feitas.' +
-            (ehKO(t) ? '<br>Torneio KO: corrigir os lançamentos anteriores não está disponível (o bounty depende do valor de cada entrada). Mudanças valem só daqui para frente.' : '') +
+        h += '<div class="aj-trav"><div class="aj-trav-t">🔒 Travados com o torneio rodando</div>' +
+            '<div class="aj-chips"><span>Rake <b>' + num(t.rake) + '%</b></span><span>Taxa adm <b>' + fm(t.taxaAdm) + '</b></span><span>Staff <b>' + esc(staffTxt(t)) + '</b></span><span>Stack inicial <b>' + fx(t.stack) + '</b></span></div>' +
+            '<div class="aj-trav-s">Eles mudariam as contas das compras já feitas.</div>' +
+            (ehKO(t) ? '<div class="aj-trav-s" style="color:#fde68a">Torneio KO: corrigir os lançamentos anteriores não está disponível (o bounty depende do valor de cada entrada). Mudanças valem só daqui para frente.</div>' : '') +
             '</div></div></div>';
         return h;
     }
