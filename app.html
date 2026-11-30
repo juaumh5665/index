@@ -8865,6 +8865,15 @@ document.addEventListener('DOMContentLoaded', function(){
         <div style="padding:0 1.5rem .75rem;font-size:.78rem;color:#71717a;line-height:1.5;">
             Escolha um torneio recente pra abrir uma cópia no editor completo. Confira tudo antes de criar.
         </div>
+        <!-- Quantidade + busca -->
+        <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;padding:0 1.5rem .75rem;">
+            <div id="repetir-qtd" style="display:flex;border:1px solid #27272a;border-radius:.45rem;overflow:hidden;">
+                <button type="button" data-q="5" onclick="_repetirQtd(5)" style="background:transparent;border:none;color:#a1a1aa;padding:.4rem .75rem;font-size:.75rem;font-weight:700;cursor:pointer;font-family:inherit;">Últimos 5</button>
+                <button type="button" data-q="10" onclick="_repetirQtd(10)" style="background:transparent;border:none;border-left:1px solid #27272a;color:#a1a1aa;padding:.4rem .75rem;font-size:.75rem;font-weight:700;cursor:pointer;font-family:inherit;">10</button>
+                <button type="button" data-q="20" onclick="_repetirQtd(20)" style="background:transparent;border:none;border-left:1px solid #27272a;color:#a1a1aa;padding:.4rem .75rem;font-size:.75rem;font-weight:700;cursor:pointer;font-family:inherit;">20</button>
+            </div>
+            <input id="repetir-busca" type="search" placeholder="Buscar pelo nome…" oninput="_repetirBuscar(this.value)" class="inp" style="flex:1;min-width:160px;padding:.45rem .7rem;font-size:.8rem;">
+        </div>
         <!-- Cards -->
         <div id="repetir-torneio-list" style="flex:1;overflow-y:auto;padding:0 1.5rem .75rem;display:flex;flex-direction:column;gap:.5rem;"></div>
         <!-- Empty state -->
@@ -13988,6 +13997,7 @@ function _torneioFromDb(r, entries, elims, jackpots, mesas) {
         bountyKoSplit: parseFloat(r.bounty_ko_split || 50),
         rankingId: r.ranking_id,
         rankingRakePct: parseFloat(r.ranking_rake_pct || 0),
+        createdAt: r.criado_em ? new Date(r.criado_em).getTime() : null,
         blinds: r.blinds || [],
         nivelAtual: r.nivel_atual || 0,
         tempoTotal: r.tempo_total || 0,
@@ -59320,21 +59330,42 @@ function atualizarComprovanteUI() {
 
   window.abrirRepetirTorneio = function () {
     _repetirSelecionado = null;
+    window._repetirBuscaTxt = '';
+    try { const bu = document.getElementById('repetir-busca'); if (bu) bu.value = ''; } catch (_) {}
     _renderRepetirList();
     openModal('modal-repetir-torneio');
   };
 
+  function _repetirQtdAtual() {
+    const v = Number(window._repetirQtdSel) || (function () { try { return Number(localStorage.getItem('repetir_qtd')); } catch (_) { return 0; } })();
+    return [5, 10, 20].includes(v) ? v : 5;
+  }
+  window._repetirQtd = function (n) {
+    window._repetirQtdSel = n;
+    try { localStorage.setItem('repetir_qtd', String(n)); } catch (_) {}
+    _renderRepetirList();
+  };
+  window._repetirBuscar = function (txt) {
+    window._repetirBuscaTxt = txt || '';
+    _renderRepetirList();
+  };
   function _renderRepetirList() {
     const el = document.getElementById('repetir-torneio-list');
     const elVazio = document.getElementById('repetir-torneio-vazio');
     const btn = document.getElementById('btn-clonar-torneio');
     if (!el) return;
 
-    // Últimos 3 torneios (qualquer status, excluindo rascunhos vazios)
+    // Últimos N torneios criados (mais novo primeiro). Quantidade escolhida: 5, 10 ou 20.
+    const _qtd = _repetirQtdAtual();
+    const _busca = String(window._repetirBuscaTxt || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+    const _ts = (t) => Number(t.createdAt) || Number(t.iniciadoEm) || 0;
     const recentes = (typeof torneios !== 'undefined' ? torneios : [])
       .filter(t => t && t.nome)
-      .slice(-3)
-      .reverse();
+      .filter(t => !_busca || String(t.nome).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(_busca))
+      .slice()
+      .sort((a, b) => _ts(b) - _ts(a))
+      .slice(0, _qtd);
+    try { document.querySelectorAll('#repetir-qtd button').forEach(b => { const on = Number(b.dataset.q) === _qtd; b.style.background = on ? 'rgba(245,158,11,.15)' : 'transparent'; b.style.color = on ? '#fbbf24' : '#a1a1aa'; }); } catch (_) {}
 
     if (recentes.length === 0) {
       el.innerHTML = '';
@@ -59345,7 +59376,7 @@ function atualizarComprovanteUI() {
 
     el.innerHTML = recentes.map(t => {
       const sel = _repetirSelecionado === t.id;
-      const dt = t.createdAt ? new Date(t.createdAt) : null;
+      const dt = (t.createdAt || t.iniciadoEm) ? new Date(t.createdAt || t.iniciadoEm) : null;
       const dataStr = dt ? (String(dt.getDate()).padStart(2,'0') + '/' + String(dt.getMonth()+1).padStart(2,'0') + ' às ' + String(dt.getHours()).padStart(2,'0') + ':' + String(dt.getMinutes()).padStart(2,'0')) : '';
 
       // Tags
