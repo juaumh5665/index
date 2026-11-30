@@ -125,6 +125,8 @@
     }
     function motivoParaFicarAcordado() {
         try { if (typeof tvWindow !== 'undefined' && tvWindow && !tvWindow.closed) return 'tv'; } catch (_) {}
+        // Campanha de convites enviando nesta aba: não entra em espera (o envio roda no navegador)
+        try { if (typeof _convCampanha !== 'undefined' && _convCampanha && _convCampanha.enviando) return 'convites'; } catch (_) {}
         if (pendencias() > 0) return 'pendencias';
         const rodando = torneiosRodando();
         if (!rodando.length) return null;
