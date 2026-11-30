@@ -214,8 +214,15 @@
     const ORDEM_COMBO = ['buyin', 'buyin_duplo', 'rebuy_simples', 'rebuy_duplo', 'addon', 'last_chance'];
     function lancarComboPara(tipos, jid, nome) {
         const key = 'combo-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+        // Igual ao combo real: taxa administrativa UMA vez por combo (buy-in + buy-in duplo pagam uma taxa só)
+        let taxaCobrada = false;
         ORDEM_COMBO.filter(tp => tipos.includes(tp)).forEach((tp, i) => {
             const r = montarEntry(sim.t, jid, tp);
+            const tx = Number(r.entry.taxaAdm) || 0;
+            if (tx > 0) {
+                if (taxaCobrada) { r.entry.taxaAdm = 0; r.total = Math.max(0, r.total - tx); }
+                else taxaCobrada = true;
+            }
             r.entry.comboId = key;
             r.entry.ts = Date.now() + i;
             sim.t.entries.push(r.entry);
