@@ -263,6 +263,7 @@ body.be-dragging,body.be-dragging *{cursor:grabbing!important}
             : `<div class="be-tb">
                 <select data-act="modelo" aria-label="Modelos de estrutura"><option value="">📂 Modelos…</option>${modelosOptions()}</select>
                 <button class="be-btn gold" data-act="gerar">⚡ Gerar estrutura</button>
+                ${wide ? '' : '<button class="be-btn" data-act="salvar-modelo">💾 Salvar modelo</button>'}
                 <span class="be-seg" role="group" aria-label="Ante">${['bb', 'classico', 'sem'].map(m => `<button data-ante="${m}" aria-pressed="${am === m}">${{ bb: 'BB ante', classico: 'Ante clássico', sem: 'Sem ante' }[m]}</button>`).join('')}</span>
                 <span class="be-sp"></span>
                 ${typeof window.abrirModalFaixas === 'function' ? '<button class="be-btn ghost" data-act="faixas" title="Tempos por faixa de níveis">⏱ Faixas</button>' : ''}
@@ -280,11 +281,12 @@ body.be-dragging,body.be-dragging *{cursor:grabbing!important}
                     <span class="be-pal ib" data-pal="b">⋮⋮ + Intervalo</span>
                     <span class="be-pal c" data-pal="c">⋮⋮ + Intervalo de compras</span>
                     <button class="be-btn" data-act="mais5">+ 5 níveis no fim</button>
+                    ${(!live && !wide) ? `<button class="be-btn" data-act="massa-toggle" aria-expanded="${ctx._massaAberta ? 'true' : 'false'}">⏱ Tempo em massa${ctx._massaAberta ? ' ▴' : ''}</button>` : ''}
                 </div>
                 <div class="be-note">Clique num botão para acrescentar no fim, ou <b>segure e arraste</b> até a posição. Para mudar a ordem, segure o <b>⋮⋮</b> da linha e arraste.${live ? ' Níveis jogados e o nível atual não mudam de lugar.' : ''}</div>
                 ${wide ? '' : alertas}
             </div>
-            <div class="be-side">${wide ? resumo + alertas : ''}${massa}${wide ? legenda : ''}${salvarBar}</div></div>`;
+            <div class="be-side">${wide ? resumo + alertas : ''}${(live || wide || ctx._massaAberta) ? massa : ''}${wide ? legenda : ''}${(live || wide) ? salvarBar : ''}</div></div>`;
         const tblEl = ctx.el.querySelector('.be-tbl'); if (tblEl) tblEl.scrollTop = scrollAntes;
         ligar(ctx);
         if (foco) {
@@ -370,6 +372,7 @@ body.be-dragging,body.be-dragging *{cursor:grabbing!important}
         });
         act('expandir', () => { ctx.full = !ctx.full; document.body.style.overflow = ctx.full ? 'hidden' : ''; render(ctx); });
         act('faixas', () => { try { window.abrirModalFaixas(); } catch (_) {} });
+        act('massa-toggle', () => { ctx._massaAberta = !ctx._massaAberta; render(ctx); });
         act('gerar', () => abrirGerar(ctx));
         act('modelo', (sel) => { const v = sel.value; sel.value = ''; if (v) aplicarModelo(ctx, v); });
         act('salvar-modelo', () => salvarModelo(ctx));
