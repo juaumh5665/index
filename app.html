@@ -10566,8 +10566,16 @@ function _jogadorFromDb(row) {
         modalidadesPreferidas: row.modalidades_preferidas || [],
         disponibilidade: row.disponibilidade || [],
         criadoEm: row.criado_em ? new Date(row.criado_em).getTime() : Date.now(),
+        // Cadastro inutilizado (oculto nas buscas, histórico mantido) / unificado em outro
+        inativo: !!row.inativo,
+        inativoMotivo: row.inativo_motivo || '',
+        unificadoEm: row.unificado_em || null,
+        ...(row.inativo ? { status: 'inativo' } : {}),
     };
 }
+
+// Cadastro que não deve aparecer para escolher (inutilizado ou unificado em outro)
+function _jogadorOculto(j) { return !!(j && (j.inativo || j.unificadoEm)); }
 
 // Helper: converte da UI para o banco
 function _jogadorToDb(j) {
@@ -10615,7 +10623,8 @@ const db = {
                     if (page.length < PAGE) break;
                     from += PAGE;
                 }
-                jogadores = allRows.map(_jogadorFromDb);
+                // Cadastros unificados em outro saem da lista (tudo deles já está no principal)
+                jogadores = allRows.filter(r => !r.unificado_em).map(_jogadorFromDb);
                 localStorage.setItem('ps_jogadores', JSON.stringify(jogadores));
                 return jogadores;
             } catch (e) {
@@ -21337,7 +21346,7 @@ function abrirModalJackpotCreditar() {
     const sel = document.getElementById('jpc-jogador');
     if (sel) {
         sel.innerHTML = '<option value="">Selecionar jogador…</option>' +
-            (jogadores || []).map(j => `<option value="${j.id}">${escapeHtml(j.nome)}${j.apelido ? ' (' + escapeHtml(j.apelido) + ')' : ''}</option>`).join('');
+            (jogadores || []).filter(j => !_jogadorOculto(j)).map(j => `<option value="${j.id}">${escapeHtml(j.nome)}${j.apelido ? ' (' + escapeHtml(j.apelido) + ')' : ''}</option>`).join('');
         // Re-sincroniza combobox PlayerSearch
         try { PlayerSearch.mount('jpc-jogador', { placeholder: 'Digite nome ou apelido…' }); } catch(e){}
     }
@@ -21469,7 +21478,7 @@ function abrirModalJackpotEntradaManual() {
     const sel = document.getElementById('jpe-jogador');
     if (sel) {
         sel.innerHTML = '<option value="">Selecionar jogador…</option>' +
-            (jogadores || []).map(j => `<option value="${j.id}">${escapeHtml(j.nome)}${j.apelido ? ' (' + escapeHtml(j.apelido) + ')' : ''}</option>`).join('');
+            (jogadores || []).filter(j => !_jogadorOculto(j)).map(j => `<option value="${j.id}">${escapeHtml(j.nome)}${j.apelido ? ' (' + escapeHtml(j.apelido) + ')' : ''}</option>`).join('');
         try { PlayerSearch.mount('jpe-jogador', { placeholder: 'Digite nome ou apelido…' }); } catch (e) {}
         sel.onchange = jpeResumo;
     }
@@ -27660,6 +27669,8 @@ window.irParaAbaBlinds = irParaAbaBlinds;
 // ============================================================
 function renderJogadores(data = jogadores) {
     const tbody = document.getElementById('jogadores-tbody');
+    if (!window._mostrarInutilizados) data = (data || []).filter(j => !_jogadorOculto(j));
+    try { if (window.UnificarJogadores) UnificarJogadores.aoRenderLista(); } catch (_) {}
     if (!data.length) {
         tbody.innerHTML = `<tr><td colspan="6" style="padding:3rem;text-align:center;color:#3f3f46;font-size:.85rem;">Nenhum jogador cadastrado</td></tr>`;
         return;
@@ -27679,9 +27690,9 @@ function renderJogadores(data = jogadores) {
         const perfilHtml = (mods || disps) ? `<div style="display:flex;flex-wrap:wrap;gap:.25rem;">${mods}${disps}</div>` : '<span style="color:#3f3f46;font-size:.75rem;">—</span>';
 
         return `
-        <tr style="border-bottom:1px solid #1a1a1e;">
+        <tr style="border-bottom:1px solid #1a1a1e;${j.inativo ? 'opacity:.55;' : ''}">
             <td style="padding:.9rem 1.5rem;">
-                <div style="font-weight:700;">${j.nome}</div>
+                <div style="font-weight:700;">${j.nome}${j.inativo ? ' <span style="font-size:.6rem;font-weight:800;color:#fca5a5;border:1px solid rgba(239,68,68,.4);border-radius:999px;padding:.05rem .45rem;margin-left:.3rem;">INUTILIZADO</span>' : ''}</div>
                 ${j.apelido ? `<div style="font-size:.75rem;color:#52525b;">${j.apelido}</div>` : ''}
             </td>
             <td style="padding:.9rem 1.5rem;max-width:220px;">${perfilHtml}</td>
@@ -27689,6 +27700,7 @@ function renderJogadores(data = jogadores) {
             <td style="padding:.9rem 1.5rem;font-size:.85rem;color:#a1a1aa;">${j.cidade?`${j.cidade}${j.uf?' / '+j.uf:''}`:'<span style="color:#3f3f46;">—</span>'}</td>
             <td style="padding:.9rem 1.5rem;font-size:.85rem;color:#52525b;">${contarTorneiosJogador(j.id)}</td>
             <td style="padding:.9rem 1.5rem;text-align:right;">
+                ${(window.UnificarJogadores && UnificarJogadores.ativo()) ? UnificarJogadores.botoesLinha(j) : ''}
                 <button onclick="editarJogador('${j.id}')" class="btn-ghost" style="padding:.35rem .75rem;font-size:.75rem;margin-right:.3rem;" title="Editar informações cadastrais"><i class="fa-solid fa-pen"></i> Editar</button>
                 <button onclick="removerJogador('${j.id}')" class="btn-danger"><i class="fa-solid fa-trash"></i></button>
             </td>
@@ -32518,6 +32530,7 @@ function openModalEntrada(idx) {
     const entriesIds    = new Set(t.entries.filter(e=>e.tipo!=='addon').map(e => e.jogadorId));
 
     jogadores.forEach(j => {
+        if (_jogadorOculto(j)) return;
         const jaElim = eliminadosIds.has(j.id);
         const jaEntrou = entriesIds.has(j.id);
         // Mostra todos, filtrando lógica no submit
@@ -40827,7 +40840,7 @@ function _vrMontarPickerJogador() {
     select.className = 'inp';
     select.innerHTML = '<option value="">Selecione...</option>' +
         (jogadores || [])
-            .slice()
+            .filter(j => !_jogadorOculto(j))
             .sort((a, b) => (a.nome || '').localeCompare(b.nome || ''))
             .map(j => `<option value="${j.id}">${j.nome}${j.apelido ? ' (' + j.apelido + ')' : ''}</option>`)
             .join('');
@@ -41145,7 +41158,7 @@ function barPreFillModal(id) {
     if (id === 'modal-nova-comanda') {
         const sel = document.getElementById('comanda-jogador');
         if (sel) {
-            const semComanda = jogadores.filter(j => !barComandas.find(c => c.jogadorId === j.id && c.status === 'aberta'));
+            const semComanda = jogadores.filter(j => !_jogadorOculto(j) && !barComandas.find(c => c.jogadorId === j.id && c.status === 'aberta'));
             sel.innerHTML = semComanda.length
                 ? semComanda.map(j => `<option value="${j.id}">${j.nome}${j.apelido?' ('+j.apelido+')':''}</option>`).join('')
                 : '<option value="">Nenhum jogador disponível</option>';
@@ -41533,7 +41546,7 @@ function abrirAddJogadorCash(mesaId) {
 
     const sel = document.getElementById('acj-jogador');
     const ativosIds = new Set(m.jogadores.filter(j => j.status === 'ativo').map(j => j.jogadorId));
-    const disponiveis = jogadores.filter(j => !ativosIds.has(j.id));
+    const disponiveis = jogadores.filter(j => !_jogadorOculto(j) && !ativosIds.has(j.id));
 
     if (!disponiveis.length) return showToast('⚠️ Todos os jogadores cadastrados já estão na mesa');
 
@@ -43719,7 +43732,7 @@ function _convFiltrarJogadores(filtro) {
     const d90 = agora - 90*86400000;
 
     return (jogadores || []).filter(j => {
-        if (!j || j.bloqueado) return false;
+        if (!j || j.bloqueado || _jogadorOculto(j)) return false;
         if (conviteOptout.has(j.id)) return false; // opt-out
 
         const ultimaVisita = j.ultimaVisita || j.ultima_visita || j.criadoEm || 0;
@@ -51561,7 +51574,7 @@ function renderTransferir() {
     const jogadorAtual = jogadores.find(j => j.id === pagamentoJogadorId);
     const saldoAtual = getSaldoJogador(pagamentoJogadorId);
     // Lista de jogadores destino (exclui o jogador atual)
-    const destinos = jogadores.filter(j => j.id !== pagamentoJogadorId).sort((a, b) => a.nome.localeCompare(b.nome));
+    const destinos = jogadores.filter(j => j.id !== pagamentoJogadorId && !_jogadorOculto(j)).sort((a, b) => a.nome.localeCompare(b.nome));
 
     el.innerHTML = `
         <div style="padding:1rem;background:rgba(99,102,241,.05);border:1px solid rgba(99,102,241,.15);border-radius:.6rem;margin-bottom:1rem;font-size:.8rem;color:#a1a1aa;">
@@ -51668,7 +51681,7 @@ function _executarTransferencia(origemId, destinoId, valor, obs) {
 // ============================================================
 function openModalDepositoRapido() {
     const sel = document.getElementById('dep-jogador');
-    sel.innerHTML = jogadores.map(j => `<option value="${esc(j.id)}">${esc(j.nome)}${j.apelido?' ('+esc(j.apelido)+')':''}</option>`).join('') || '<option>Nenhum jogador</option>';
+    sel.innerHTML = jogadores.filter(j => !_jogadorOculto(j)).map(j => `<option value="${esc(j.id)}">${esc(j.nome)}${j.apelido?' ('+esc(j.apelido)+')':''}</option>`).join('') || '<option>Nenhum jogador</option>';
     document.getElementById('dep-valor').value = '';
     document.getElementById('dep-obs').value = '';
     renderMetodosPagamento('dep-metodos', 'quick', false);
@@ -51705,7 +51718,7 @@ function confirmarDeposito() {
 function openModalDebitoManual() {
     const sel = document.getElementById('deb-jogador');
     sel.innerHTML = '<option value="">Selecione o jogador…</option>' +
-        jogadores.map(j => `<option value="${esc(j.id)}">${esc(j.nome)}${j.apelido?' ('+esc(j.apelido)+')':''}</option>`).join('');
+        jogadores.filter(j => !_jogadorOculto(j)).map(j => `<option value="${esc(j.id)}">${esc(j.nome)}${j.apelido?' ('+esc(j.apelido)+')':''}</option>`).join('');
     document.getElementById('deb-valor').value = '';
     document.getElementById('deb-motivo').value = '';
     const selMet = document.getElementById('deb-metodo');
@@ -58547,6 +58560,7 @@ function executarBuscaGlobal(query) {
     } else {
         // Busca jogadores (insensível a acento)
         jogadores.forEach(j => {
+            if (_jogadorOculto(j)) return;
             const nomeBusca = _normSearch(j.nome + ' ' + (j.apelido||'') + ' ' + (j.cidade||''));
             if (nomeBusca.includes(q)) {
                 const saldo = getSaldoJogador(j.id);
@@ -58925,6 +58939,7 @@ if (typeof localStorage !== 'undefined' && localStorage.getItem('ps_debug') === 
 <script src="/stackos-blinds-editor.js?v=3" defer></script>
 <script src="/stackos-mesas.js?v=4" defer></script>
 <script src="/stackos-ajustes-torneio.js?v=3" defer></script>
+<script src="/stackos-jogadores-unificar.js?v=1" defer></script>
 <script src="/tv-som.js"></script>
 <style>
 #cfg-somtv .somtv-opts button { text-align:left; line-height:1.3; font-family:inherit; font-weight:700; font-size:.78rem; cursor:pointer; border-radius:.55rem; padding:.6rem .7rem; border:1px solid #27272a; background:#18181b; color:#e4e4e7; }
