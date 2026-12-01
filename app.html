@@ -31185,10 +31185,9 @@ function renderTabFinanceiro() {
     
     // LOTE 5: Taxa Administrativa — soma à parte (não entra no rake nem no prize)
     // Opção "só no FREE": usa o que foi de fato cobrado em cada entrada
-    const taxaAdmEntries = t.taxaAdmSoFree ? (t.entries || []).filter(e => Number(e.taxaAdm) > 0).length : buyinEntries.length; // taxa cobrada só no buy-in
-    const taxaAdmTotal = t.taxaAdmSoFree
-        ? Math.round((t.entries || []).reduce((s, e) => s + (Number(e.taxaAdm) || 0), 0) * 100) / 100
-        : taxaAdmEntries * (Number(t.taxaAdm) || 0);
+    const _txAdm = _taxaAdmCobradaTorneio(t, buyinEntries.length); // soma do que foi cobrado em cada entrada
+    const taxaAdmEntries = _txAdm.qtd;
+    const taxaAdmTotal = _txAdm.total;
     if (taxaAdmTotal > 0) {
         linhas.push({ label: 'Taxa Administrativa', sub: `${taxaAdmEntries} × ${formatMoney(Number(t.taxaAdm) || 0)} · separada do prize`, val: formatMoney(taxaAdmTotal), tipo: 'taxa-adm' });
     }
@@ -57539,6 +57538,17 @@ function _fecharCaixaTorneioImpl(idx) {
     showToast(`🔒 Caixa do torneio fechado. Total: ${formatMoney(resumo.total)}`);
 }
 
+// Taxa administrativa realmente cobrada no torneio: soma e.taxaAdm de cada entrada.
+// Torneios antigos sem a taxa gravada por entrada (soma 0 com taxa configurada) mantêm a conta antiga.
+function _taxaAdmCobradaTorneio(t, qtdLegado) {
+    const unit = Number(t && t.taxaAdm) || 0;
+    const ents = (t && t.entries) || [];
+    const cobradas = ents.filter(e => (Number(e.taxaAdm) || 0) > 0);
+    const soma = Math.round(cobradas.reduce((s, e) => s + (Number(e.taxaAdm) || 0), 0) * 100) / 100;
+    if (soma > 0 || t.taxaAdmSoFree || unit <= 0) return { total: soma, qtd: cobradas.length };
+    return { total: unit * qtdLegado, qtd: qtdLegado };
+}
+
 function calcularResumoCaixaTorneio(t) {
     let buyins = 0, reentries = 0, rebuys = 0, addons = 0, lastChance = 0;
     let buyinsQtd = 0, reentriesQtd = 0, rebuysQtd = 0, addonsQtd = 0, lastChanceQtd = 0;
@@ -57553,10 +57563,11 @@ function calcularResumoCaixaTorneio(t) {
     const jackpots = (t.jackpotCompras || []).reduce((s,j) => s + j.valor, 0);
     const jackpotsQtd = (t.jackpotCompras || []).reduce((s,j) => s + (j.qtd||1), 0);
     
-    // LOTE 5: Taxa administrativa — cobrada só no buy-in, separada do prize
-    const taxaAdmUnit = Number(t.taxaAdm) || 0;
-    const taxaAdm = taxaAdmUnit * buyinsQtd;
-    const taxaAdmQtd = taxaAdmUnit > 0 ? buyinsQtd : 0;
+    // LOTE 5: Taxa administrativa — separada do prize. Soma o que foi cobrado em cada entrada
+    // (combo cobra 1 vez; buy-in duplo direto também cobra; "só no free" respeitado).
+    const _tx = _taxaAdmCobradaTorneio(t, buyinsQtd);
+    const taxaAdm = _tx.total;
+    const taxaAdmQtd = _tx.qtd;
 
     // bounties pagos (saem do caixa do torneio)
     // KO: soma dos créditos de bounty lançados (menos estornos). Não depende da lista de eliminados,
