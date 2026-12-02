@@ -32524,6 +32524,10 @@ function openModalEntrada(idx) {
         return;
     }
     
+    // Passaporte começa sempre DESMARCADO a cada entrada (antes ficava marcado da entrada anterior
+    // e podia cobrar o passaporte do próximo jogador sem querer)
+    try { const _cbP = document.getElementById('entrada-passaporte-comprar'); if (_cbP) _cbP.checked = false; } catch (_) {}
+
     const sel = document.getElementById('entrada-jogador');
     sel.innerHTML = '<option value="">Selecionar jogador...</option>';
 
@@ -33203,7 +33207,16 @@ function atualizarResumoEntrada() {
         let fichasPassTotal = 0;
         acoes.forEach(tp => { fichasPassTotal += _getPassaporteFichas(t, tp); });
         if (lblPassValor) lblPassValor.innerText = 'R$ ' + valorPass.toFixed(2).replace('.', ',');
-        if (lblPassFichas) lblPassFichas.innerText = '+' + fichasPassTotal.toLocaleString('pt-BR') + ' fichas extras';
+        if (lblPassFichas) {
+            // Aviso quando o passaporte não dá fichas para as ações marcadas (ex.: só vale no Add-on)
+            const _acoesComFichas = ['buyin','buyin_duplo','rebuy_simples','rebuy_duplo','reentry','addon'].filter(tp => _getPassaporteFichas(t, tp) > 0);
+            if (fichasPassTotal === 0 && _acoesComFichas.length) {
+                const _nomes = { buyin: 'Buy-in', buyin_duplo: 'Buy-in duplo', rebuy_simples: 'Rebuy simples', rebuy_duplo: 'Rebuy duplo', reentry: 'Re-entry', addon: 'Add-on' };
+                lblPassFichas.innerHTML = '<span style="color:#f87171">+0 fichas — o passaporte só dá fichas junto com: ' + _acoesComFichas.map(x => _nomes[x]).join(', ') + '</span>';
+            } else {
+                lblPassFichas.innerText = '+' + fichasPassTotal.toLocaleString('pt-BR') + ' fichas extras';
+            }
+        }
         if (cbPass && cbPass.checked) passaporte = valorPass;
     } else if (passWrap) {
         passWrap.style.display = 'none';
