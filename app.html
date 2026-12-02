@@ -31191,6 +31191,12 @@ function renderTabFinanceiro() {
     if (taxaAdmTotal > 0) {
         linhas.push({ label: 'Taxa Administrativa', sub: `${taxaAdmEntries} × ${formatMoney(Number(t.taxaAdm) || 0)} · separada do prize`, val: formatMoney(taxaAdmTotal), tipo: 'taxa-adm' });
     }
+    // Passaporte — receita do clube, fora do rake, staff e prize (só exibição)
+    const _ppTotal = (typeof getPassaporteTotal === 'function') ? (Number(getPassaporteTotal(t)) || 0) : 0;
+    if (_ppTotal > 0) {
+        const _ppQtd = (typeof getPassaporteCount === 'function') ? (Number(getPassaporteCount(t)) || 0) : 0;
+        linhas.push({ label: 'Passaporte', sub: `${_ppQtd} vendido${_ppQtd !== 1 ? 's' : ''} · receita do clube, fora do rake e do prize`, val: formatMoney(_ppTotal), tipo: 'passaporte' });
+    }
     
     // Renderiza
     document.getElementById('mt-financeiro').innerHTML = linhas.map((l) => {
@@ -31203,6 +31209,7 @@ function renderTabFinanceiro() {
         if (l.tipo === 'bounty')      { cor = 'color:#f59e0b;'; }
         if (l.tipo === 'prize')       { cor = 'color:#22c55e;font-weight:800;'; borda = 'border-top:1px solid #3f3f46;padding-top:.6rem;margin-top:.3rem;'; }
         if (l.tipo === 'taxa-adm')    { cor = 'color:#fb923c;font-weight:700;'; borda = 'border-top:1px solid #3f3f46;padding-top:.6rem;margin-top:.3rem;'; }
+        if (l.tipo === 'passaporte')  { cor = 'color:#c4b5fd;font-weight:700;'; borda = 'border-top:1px solid #3f3f46;padding-top:.6rem;margin-top:.3rem;'; }
         
         return `
         <div class="payout-item" style="${borda}">
