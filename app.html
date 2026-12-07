@@ -7772,6 +7772,16 @@ document.addEventListener('DOMContentLoaded', function(){
                 <div><label class="inp-label">Buy-in Mín R$</label><input id="cm-bmin" type="number" step="1" min="0" value="50" class="inp"></div>
                 <div><label class="inp-label">Buy-in Máx R$</label><input id="cm-bmax" type="number" step="1" min="0" value="200" class="inp"></div>
             </div>
+            <div>
+                <label class="inp-label">Lugares na mesa</label>
+                <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
+                    <button type="button" onclick="_cashLugaresAjustar('cm',-1)" style="width:38px;height:38px;border-radius:.45rem;border:1px solid #27272a;background:#18181b;color:#fafafa;font-weight:800;cursor:pointer;">−</button>
+                    <input id="cm-lugares" type="number" min="2" max="30" step="1" value="9" class="inp" style="width:70px;text-align:center;font-weight:800;">
+                    <button type="button" onclick="_cashLugaresAjustar('cm',1)" style="width:38px;height:38px;border-radius:.45rem;border:1px solid #27272a;background:#18181b;color:#fafafa;font-weight:800;cursor:pointer;">+</button>
+                    <button type="button" onclick="document.getElementById('cm-lugares').value=9" style="font-size:.72rem;border:1px solid #27272a;background:transparent;color:#a1a1aa;border-radius:.4rem;padding:.3rem .55rem;cursor:pointer;">9</button><button type="button" onclick="document.getElementById('cm-lugares').value=10" style="font-size:.72rem;border:1px solid #27272a;background:transparent;color:#a1a1aa;border-radius:.4rem;padding:.3rem .55rem;cursor:pointer;">10</button><button type="button" onclick="document.getElementById('cm-lugares').value=12" style="font-size:.72rem;border:1px solid #27272a;background:transparent;color:#a1a1aa;border-radius:.4rem;padding:.3rem .55rem;cursor:pointer;">12</button><button type="button" onclick="document.getElementById('cm-lugares').value=15" style="font-size:.72rem;border:1px solid #27272a;background:transparent;color:#a1a1aa;border-radius:.4rem;padding:.3rem .55rem;cursor:pointer;">15</button>
+                </div>
+                <div id="cm-lugares-info" style="font-size:.7rem;color:#71717a;margin-top:.35rem;">Padrão 9. Use mais para pinga fogo ou mesa cheia sem abrir outra (até 30).</div>
+            </div>
             <!-- SB/BB: removidos do cadastro do cash, mas mantidos como hidden pra compat com mesas antigas e código de upload/download -->
             <input type="hidden" id="cm-sb" value="0">
             <input type="hidden" id="cm-bb" value="0">
@@ -7827,6 +7837,16 @@ document.addEventListener('DOMContentLoaded', function(){
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem;">
                 <div><label class="inp-label">Buy-in Mín R$</label><input id="em-bmin" type="number" step="1" min="0" class="inp"></div>
                 <div><label class="inp-label">Buy-in Máx R$</label><input id="em-bmax" type="number" step="1" min="0" class="inp"></div>
+            </div>
+            <div>
+                <label class="inp-label">Lugares na mesa</label>
+                <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
+                    <button type="button" onclick="_cashLugaresAjustar('em',-1)" style="width:38px;height:38px;border-radius:.45rem;border:1px solid #27272a;background:#18181b;color:#fafafa;font-weight:800;cursor:pointer;">−</button>
+                    <input id="em-lugares" type="number" min="2" max="30" step="1" value="9" class="inp" style="width:70px;text-align:center;font-weight:800;">
+                    <button type="button" onclick="_cashLugaresAjustar('em',1)" style="width:38px;height:38px;border-radius:.45rem;border:1px solid #27272a;background:#18181b;color:#fafafa;font-weight:800;cursor:pointer;">+</button>
+                    
+                </div>
+                <div id="em-lugares-info" style="font-size:.7rem;color:#71717a;margin-top:.35rem;">Entre 2 e 30. Não pode ser menor que os jogadores sentados agora.</div>
             </div>
             <div style="font-size:.7rem;color:#71717a;background:rgba(245,158,11,.05);border:1px solid rgba(245,158,11,.15);border-radius:.4rem;padding:.6rem .8rem;">
                 <i class="fa-solid fa-info-circle" style="color:var(--gold);"></i> Jogadores que já entraram mantêm o valor original. O novo limite vale para as próximas entradas.
@@ -12753,6 +12773,7 @@ function _cashToDb(m) {
         bb: m.bb || 0,
         bmin: m.bmin || 0,
         bmax: m.bmax || 0,
+        max_jogadores: _cashMaxLugares(m),
         rake_pct: m.rakePct || 0,
         modo: m.modo || 'livre',
         duracao_h: m.duracaoH || null,
@@ -14101,6 +14122,7 @@ function _cashFromDb(r) {
         id: r.id, nome: r.nome,
         sb: parseFloat(r.sb), bb: parseFloat(r.bb),
         bmin: parseFloat(r.bmin), bmax: parseFloat(r.bmax),
+        maxJogadores: parseInt(r.max_jogadores, 10) || 9,
         // Nomes novos (alinhados com Supabase) + aliases antigos pra compat:
         rakePct: rakeNum,         rake: rakeNum,
         modo: r.modo,
@@ -41226,6 +41248,23 @@ function highlightModo(radio) {
     }
 }
 
+// Lugares por mesa de cash (padrão 9, entre 2 e 30). Só limita quantos jogadores sentam ao mesmo tempo.
+function _cashMaxLugares(m) {
+    const n = parseInt(m && m.maxJogadores, 10);
+    return (n >= 2 && n <= 30) ? n : 9;
+}
+function _cashLugaresAjustar(pre, d) {
+    const el = document.getElementById(pre + '-lugares');
+    if (!el) return;
+    const v = Math.min(30, Math.max(2, (parseInt(el.value, 10) || 9) + d));
+    el.value = v;
+}
+function _cashLugaresLer(pre) {
+    const el = document.getElementById(pre + '-lugares');
+    const v = parseInt(el && el.value, 10);
+    return (v >= 2 && v <= 30) ? v : null;
+}
+
 function criarMesaCash() {
     // Delegate to the wrapped version that captures fichas
     const fichasInicio = getFichasContagem('cm');
@@ -41239,6 +41278,11 @@ function abrirEditarMesaCash(mesaId) {
     document.getElementById('em-nome').value = m.nome || '';
     document.getElementById('em-bmin').value = m.bmin || 0;
     document.getElementById('em-bmax').value = m.bmax || 0;
+    try {
+        document.getElementById('em-lugares').value = _cashMaxLugares(m);
+        const sent = (m.jogadores || []).filter(j => j.status === 'ativo').length;
+        document.getElementById('em-lugares-info').textContent = `Entre 2 e 30. Sentados agora: ${sent} — não pode ser menos que isso.`;
+    } catch (_) {}
     openModal('modal-editar-cash-mesa');
 }
 
@@ -41253,8 +41297,13 @@ function salvarEdicaoMesaCash() {
 
     if (!nome) return showToast('⚠️ Nome obrigatório');
     if (bmin > bmax) return showToast('⚠️ Buy-in mínimo maior que máximo');
+    const lugares = _cashLugaresLer('em');
+    if (!lugares) return showToast('⚠️ Lugares na mesa: entre 2 e 30');
+    const sentados = (m.jogadores || []).filter(j => j.status === 'ativo').length;
+    if (lugares < sentados) return showToast(`⚠️ Há ${sentados} jogadores sentados — não dá para deixar ${lugares} lugares`);
 
     m.nome = nome;
+    m.maxJogadores = lugares;
     m.bmin = bmin;
     m.bmax = bmax;
     _markDirty('cashMesas', m.id);
@@ -41308,7 +41357,7 @@ function renderCashMesas() {
                 </div>
             </div>
             <div style="padding:1rem 1.5rem;display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;border-bottom:1px solid #1e1e23;">
-                <div><div style="font-size:.6rem;color:#52525b;font-weight:700;text-transform:uppercase;letter-spacing:.08em;">Na Mesa</div><div style="font-size:1.25rem;font-weight:800;margin-top:.2rem;color:#22c55e;">${ativos.length}/9</div></div>
+                <div><div style="font-size:.6rem;color:#52525b;font-weight:700;text-transform:uppercase;letter-spacing:.08em;">Na Mesa</div><div style="font-size:1.25rem;font-weight:800;margin-top:.2rem;color:${ativos.length >= _cashMaxLugares(m) ? '#ef4444' : '#22c55e'};">${ativos.length}/${_cashMaxLugares(m)}</div></div>
                 <div><div style="font-size:.6rem;color:#52525b;font-weight:700;text-transform:uppercase;letter-spacing:.08em;">Entradas totais</div><div style="font-size:1.25rem;font-weight:800;margin-top:.2rem;">${m.jogadores.length}</div></div>
                 <div><div style="font-size:.6rem;color:#52525b;font-weight:700;text-transform:uppercase;letter-spacing:.08em;">Volume investido</div><div style="font-size:1.25rem;font-weight:800;margin-top:.2rem;color:#22c55e;">${formatMoney(totalInvestido)}</div></div>
             </div>
@@ -41539,7 +41588,7 @@ function renderJogadoresCashMesa(m) {
             const jog = jogadores.find(x => x.id === j.jogadorId);
             const resultado = (j.saiuCom + (j.saidasAnteriores || 0)) - j.totalInvestido;
             const positivo = resultado >= 0;
-            const mesaCheia = m.jogadores.filter(jj => jj.status === 'ativo').length >= 9;
+            const mesaCheia = m.jogadores.filter(jj => jj.status === 'ativo').length >= _cashMaxLugares(m);
             const _crBtn = window.CashReceber ? CashReceber.btn(j.jogadorId, true) : '';
             return `
             <div style="display:grid;grid-template-columns:auto 1fr auto auto auto auto${_crBtn ? ' auto' : ''};gap:.75rem;align-items:center;padding:.6rem 1rem;background:#0a0a0b;border:1px solid #18181b;border-radius:.6rem;margin-bottom:.3rem;opacity:.75;">
@@ -41597,7 +41646,7 @@ async function confirmAddCashJogador() {
 
     if (!jid) return showToast('⚠️ Selecione um jogador');
     if (valor < m.bmin || valor > m.bmax) return showToast(`⚠️ Buy-in deve ser entre R$ ${m.bmin} e R$ ${m.bmax}`);
-    if (m.jogadores.filter(j => j.status === 'ativo').length >= 9) return showToast('⚠️ Mesa cheia (9 lugares)');
+    if (m.jogadores.filter(j => j.status === 'ativo').length >= _cashMaxLugares(m)) return showToast(`⚠️ Mesa cheia (${_cashMaxLugares(m)} lugares) — aumente em Editar mesa`);
 
     // Hook de validação de crédito antes de adicionar à mesa
     try {
@@ -42702,7 +42751,7 @@ function voltarJogadorCash(mesaId, jogadorId) {
     if (!m) return;
     const j = m.jogadores.find(jj => jj.jogadorId === jogadorId && jj.status === 'saiu');
     if (!j) return showToast('⚠️ Jogador não encontrado na lista de saídos');
-    if (m.jogadores.filter(jj => jj.status === 'ativo').length >= 9) return showToast('⚠️ Mesa cheia (9 lugares)');
+    if (m.jogadores.filter(jj => jj.status === 'ativo').length >= _cashMaxLugares(m)) return showToast(`⚠️ Mesa cheia (${_cashMaxLugares(m)} lugares) — aumente em Editar mesa`);
 
     const jog = jogadores.find(x => x.id === jogadorId);
     const nomeJog = jog ? jog.nome : 'Jogador';
@@ -54562,6 +54611,8 @@ function _criarMesaCashOrig_wrapped(fichasInicio) {
     const duracao = parseFloat(document.getElementById('cm-duracao').value) || 0;
 
     if (bmin > bmax) return showToast('⚠️ Buy-in mínimo maior que máximo');
+    const maxJogadores = _cashLugaresLer('cm');
+    if (!maxJogadores) return showToast('⚠️ Lugares na mesa: entre 2 e 30');
 
     // IMPORTANTE: usar UUID (não Date.now()) e nomes de campos que o sync entende:
     // _cashToDb espera: rakePct, duracaoH, aberturaTs, fechamentoTs, fichasIniciais, contagemInicial
@@ -54570,6 +54621,7 @@ function _criarMesaCashOrig_wrapped(fichasInicio) {
     cashMesas.push({
         id: _genUuid(),
         nome, sb, bb, bmin, bmax,
+        maxJogadores,
         // Aliases pra retrocompatibilidade do render existente + nomes que o sync precisa:
         rake,            rakePct: rake,
         modo,
@@ -54597,6 +54649,7 @@ function _criarMesaCashOrig_wrapped(fichasInicio) {
     saveData();
     closeModal('modal-nova-cash-mesa');
     document.getElementById('cm-nome').value = '';
+    try { document.getElementById('cm-lugares').value = 9; } catch (_) {}
     renderCashMesas();
     showToast(`🃏 Mesa "${nome}" aberta!`);
 }
