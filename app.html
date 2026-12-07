@@ -8612,6 +8612,7 @@ document.addEventListener('DOMContentLoaded', function(){
                             <div style="font-size:.68rem;color:#71717a;margin-bottom:.35rem;">Fichas extras por tipo de ação:</div>
                             <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:.45rem;">
                                 <div><label class="inp-label" style="font-size:.62rem;">Buy-in</label><input id="t-passaporte-fichas-buyin" type="number" min="0" value="5000" class="inp"></div>
+                                <div><label class="inp-label" style="font-size:.62rem;">Buy-in duplo</label><input id="t-passaporte-fichas-buyin-duplo" type="number" min="0" value="0" class="inp" title="Fichas do passaporte quando o jogador entra pelo buy-in duplo. No combo buy-in + duplo vale uma vez só (o maior)."></div>
                                 <div><label class="inp-label" style="font-size:.62rem;">Rebuy simples</label><input id="t-passaporte-fichas-rebuy-simples" type="number" min="0" value="5000" class="inp"></div>
                                 <div><label class="inp-label" style="font-size:.62rem;">Rebuy duplo</label><input id="t-passaporte-fichas-rebuy-duplo" type="number" min="0" value="5000" class="inp"></div>
                                 <div><label class="inp-label" style="font-size:.62rem;">Re-entry</label><input id="t-passaporte-fichas-reentry" type="number" min="0" value="5000" class="inp"></div>
@@ -22254,6 +22255,7 @@ function _aplicarConfigTorneio(cfg) {
     if (cfg.passaporteFichas) {
         set('t-passaporte-fichas-avulso', cfg.passaporteFichas.avulso);
         set('t-passaporte-fichas-buyin', cfg.passaporteFichas.buyin);
+        set('t-passaporte-fichas-buyin-duplo', cfg.passaporteFichas.buyin_duplo || 0);
         set('t-passaporte-fichas-rebuy-simples', cfg.passaporteFichas.rebuy_simples);
         set('t-passaporte-fichas-rebuy-duplo', cfg.passaporteFichas.rebuy_duplo);
         set('t-passaporte-fichas-reentry', cfg.passaporteFichas.reentry);
@@ -28622,6 +28624,7 @@ function saveTournament() {
         passaporteFichas: {
             avulso:        parseInt(document.getElementById('t-passaporte-fichas-avulso')?.value)        || 0,
             buyin:         parseInt(document.getElementById('t-passaporte-fichas-buyin')?.value)         || 0,
+            buyin_duplo:   parseInt(document.getElementById('t-passaporte-fichas-buyin-duplo')?.value)   || 0,
             rebuy_simples: parseInt(document.getElementById('t-passaporte-fichas-rebuy-simples')?.value) || 0,
             rebuy_duplo:   parseInt(document.getElementById('t-passaporte-fichas-rebuy-duplo')?.value)   || 0,
             reentry:       parseInt(document.getElementById('t-passaporte-fichas-reentry')?.value)       || 0,
@@ -33234,7 +33237,7 @@ function atualizarResumoEntrada() {
         passWrap.style.display = '';
         const valorPass = Number(t.passaporteValor) || 0;
         let fichasPassTotal = 0;
-        acoes.forEach(tp => { fichasPassTotal += _getPassaporteFichas(t, tp); });
+        fichasPassTotal = _passaporteFichasAcoes(t, acoes);
         if (lblPassValor) lblPassValor.innerText = 'R$ ' + valorPass.toFixed(2).replace('.', ',');
         if (lblPassFichas) {
             // Aviso quando o passaporte não dá fichas para as ações marcadas (ex.: só vale no Add-on)
@@ -33545,7 +33548,7 @@ async function _registrarEntradasCombo(t, jid, acoes) {
     const passValor = passAtivo ? (Number(t.passaporteValor) || 0) : 0;
     let passFichasTotal = 0;
     if (passAtivo) {
-        acoes.forEach(tp => { passFichasTotal += _getPassaporteFichas(t, tp); });
+        passFichasTotal = _passaporteFichasAcoes(t, acoes);
     }
 
     // Suspende realtime durante toda a operação
@@ -38749,6 +38752,19 @@ function _getPassaporteFichas(t, tipoAcao) {
     if (!t || !t.passaporteAtivo) return 0;
     const mapa = t.passaporteFichas || {};
     return Number(mapa[tipoAcao]) || 0;
+}
+
+// Fichas do passaporte para as ações marcadas numa entrada (combo).
+// Soma por ação, MAS buy-in e buy-in duplo contam como uma ação só (vale o maior):
+// o jogador entra uma vez, então o passaporte não dobra no combo free + duplo.
+function _passaporteFichasAcoes(t, acoes) {
+    let total = 0, entrada = 0;
+    (acoes || []).forEach(tp => {
+        const f = _getPassaporteFichas(t, tp);
+        if (tp === 'buyin' || tp === 'buyin_duplo') entrada = Math.max(entrada, f);
+        else total += f;
+    });
+    return total + entrada;
 }
 
 // Soma TODAS as fichas extras de passaporte já vendidas (pra chipcount/média)
