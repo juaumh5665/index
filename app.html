@@ -8606,6 +8606,10 @@ document.addEventListener('DOMContentLoaded', function(){
                         </label>
                         <div id="t-passaporte-painel" style="display:none;">
                             <div style="margin-bottom:.55rem;">
+                                <label class="inp-label">Nome no cupom (opcional)</label>
+                                <input id="t-passaporte-nome" type="text" maxlength="30" class="inp" placeholder="Passaporte — ex.: Natal Solidário 10k">
+                            </div>
+                            <div style="margin-bottom:.55rem;">
                                 <label class="inp-label">Valor (R$)</label>
                                 <input id="t-passaporte-valor" type="number" step="0.5" min="0" value="10" class="inp">
                             </div>
@@ -9123,7 +9127,7 @@ document.addEventListener('DOMContentLoaded', function(){
                                 <div>
                                     <div style="font-size:.6rem;color:#a78bfa;font-weight:700;text-transform:uppercase;letter-spacing:.08em;display:flex;align-items:center;gap:.35rem;">
                                         <i class="fa-solid fa-passport"></i>
-                                        <span>Passaporte (receita do clube)</span>
+                                        <span id="mt-passaporte-titulo">Passaporte (receita do clube)</span>
                                         <span class="sensitive-timer">10s</span>
                                         <i class="fa-solid fa-lock sensitive-lock"></i>
                                     </div>
@@ -9259,7 +9263,7 @@ document.addEventListener('DOMContentLoaded', function(){
                     <!-- Ativos -->
                     <div>
                         <div style="font-size:.65rem;color:#22c55e;font-weight:700;text-transform:uppercase;letter-spacing:.1em;margin-bottom:.75rem;display:flex;justify-content:space-between;align-items:baseline;">
-                            <span>Em Jogo</span>
+                            <span style="display:inline-flex;align-items:center;gap:.5rem;">Em Jogo <span id="mt-pass-vender-slot" style="text-transform:none;letter-spacing:0;"></span></span>
                             <span id="mt-jog-ativos-count" style="color:#52525b;font-weight:600;letter-spacing:0;text-transform:none;font-size:.7rem;"></span>
                         </div>
                         <div id="mt-jogadores-ativos" style="display:flex;flex-direction:column;gap:.4rem;max-height:340px;overflow-y:auto;padding-right:.25rem;"></div>
@@ -12580,7 +12584,7 @@ async function _sincronizarRemocoesFilhasTorneio() {
 const _CFG_CAMPOS_TORNEIO = ['nome','tipo','formato','dia_label','series_id','series_nome','buyin','rake','taxa_administrativa','taxa_adm_so_free',
     'stack','tempo_nivel','reentry_ate','compras_encerradas','janela_compras_aberta_manual','addon_valor','addon_fichas',
     'staff_valor','staff_pct','staff_modo','staff_cascata_ativo','staff_fixo_ativo','staff_fixo_valor','staff_fixo_acoes',
-    'staff_fixo_modo','staff_fixo_cobrar_free','passaporte_ativo','passaporte_valor','passaporte_fichas','buyin_free_ate_nivel',
+    'staff_fixo_modo','staff_fixo_cobrar_free','passaporte_ativo','passaporte_valor','passaporte_fichas','passaporte_nome','buyin_free_ate_nivel',
     'buyin_pos_free_valor','bonus_registro_ativo','bonus_registro_fichas','bonus_registro_ate_nivel','buyin_promo_ativo',
     'buyin_promo_valor','buyin_promo_fichas','buyin_promo_ate_nivel','imprimir_comprovante_compra','imprimir_comprovante_jackpot',
     'comprovante_vias','comprovante_assinatura','rebuy_valor','rebuy_fichas','rebuy_duplo_valor','rebuy_duplo_fichas',
@@ -12667,6 +12671,7 @@ function _torneioToDb(t) {
         passaporte_ativo: !!t.passaporteAtivo,
         passaporte_valor: t.passaporteValor || 0,
         passaporte_fichas: t.passaporteFichas || null,
+        passaporte_nome: (t.passaporteNome && String(t.passaporteNome).trim()) ? String(t.passaporteNome).trim().slice(0, 30) : null,
         buyin_free_ate_nivel: t.buyinFreeAteNivel || null,
         buyin_pos_free_valor: Number(t.buyinPosFreeValor) || 0,
         // FASE H: bônus de fichas no registro antecipado
@@ -13986,6 +13991,7 @@ function _torneioFromDb(r, entries, elims, jackpots, mesas) {
         passaporteAtivo: !!r.passaporte_ativo,
         passaporteValor: parseFloat(r.passaporte_valor || 0),
         passaporteFichas: r.passaporte_fichas || null,
+        passaporteNome: r.passaporte_nome || '',
         buyinFreeAteNivel: r.buyin_free_ate_nivel || null,
         buyinPosFreeValor: parseFloat(r.buyin_pos_free_valor) || 0,
         // FASE H: bônus de fichas no registro antecipado
@@ -15517,7 +15523,7 @@ function gerarResumoFinanceiroTorneio() {
         if (staffCascata > 0) msg += `  ↳ Cascata (${Number(t.staffPct || 0)}%): ${formatMoney(staffCascata)}\n`;
         if (staffFixo > 0) msg += `  ↳ Fixo: ${formatMoney(staffFixo)}\n`;
     }
-    if (passaporte > 0) msg += `• Passaporte: ${formatMoney(passaporte)}\n`;
+    if (passaporte > 0) msg += `• ${_nomePassaporte(t)}: ${formatMoney(passaporte)}\n`;
 
     // Receita do clube
     const receitaClube = rake + staffFixo + passaporte;
@@ -19621,7 +19627,7 @@ function gerarComprovanteCompra(t, dados) {
 
     // Passaporte
     if (temPassaporte) {
-        txt += _printPad('Passaporte', formatMoney(valorPassaporte), col) + '\n';
+        txt += _printPad(_nomePassaporte(t), formatMoney(valorPassaporte), col) + '\n';
         if (fichasPassaporte > 0) {
             txt += '   + ' + fichasPassaporte.toLocaleString('pt-BR') + ' fichas\n';
         }
@@ -19779,7 +19785,7 @@ function gerarComprovanteCombo(t, dados) {
 
     // Passaporte (consolidado pro combo)
     if (passaporteValor > 0) {
-        txt += _printPad('Passaporte', formatMoney(passaporteValor), col) + '\n';
+        txt += _printPad(_nomePassaporte(t), formatMoney(passaporteValor), col) + '\n';
         if (passaporteFichas > 0) {
             txt += '   + ' + passaporteFichas.toLocaleString('pt-BR') + ' fichas\n';
         }
@@ -20228,7 +20234,7 @@ function gerarExtratoJogadorTorneio(t, jogadorId) {
                 totalGeral += Number(e.taxaAdm);
             }
             if (e.passaporte && e.passaporte.cobrado) {
-                txt += _printPad('  Passaporte', formatMoney(e.passaporte.valor || 0), col) + '\n';
+                txt += _printPad('  ' + _nomePassaporte(t), formatMoney(e.passaporte.valor || 0), col) + '\n';
                 totalGeral += Number(e.passaporte.valor) || 0;
                 fichasTotal += Number(e.passaporte.fichas) || 0;
             }
@@ -22252,6 +22258,7 @@ function _aplicarConfigTorneio(cfg) {
         if (typeof atualizarPassaporteUI === 'function') atualizarPassaporteUI();
     }
     set('t-passaporte-valor', cfg.passaporteValor);
+    try { const _pn = document.getElementById('t-passaporte-nome'); if (_pn) _pn.value = cfg.passaporteNome || ''; } catch (_) {}
     if (cfg.passaporteFichas) {
         set('t-passaporte-fichas-avulso', cfg.passaporteFichas.avulso);
         set('t-passaporte-fichas-buyin', cfg.passaporteFichas.buyin);
@@ -28621,6 +28628,7 @@ function saveTournament() {
         staffFixoAdicionalV2: true,
         passaporteAtivo:  document.getElementById('t-passaporte-ativo')?.checked || false,
         passaporteValor:  parseFloat(document.getElementById('t-passaporte-valor')?.value) || 0,
+        passaporteNome:   (document.getElementById('t-passaporte-nome')?.value || '').trim().slice(0, 30),
         passaporteFichas: {
             avulso:        parseInt(document.getElementById('t-passaporte-fichas-avulso')?.value)        || 0,
             buyin:         parseInt(document.getElementById('t-passaporte-fichas-buyin')?.value)         || 0,
@@ -28984,6 +28992,7 @@ function updateModalTorneio() {
         if (t.passaporteAtivo && passQtd > 0) {
             passCard.style.display = 'block';
             document.getElementById('mt-passaporte-val').innerText = formatMoney(passTotal);
+            try { const _pt = document.getElementById('mt-passaporte-titulo'); if (_pt) _pt.textContent = _nomePassaporte(t) + ' (receita do clube)'; } catch (_) {}
             const passDesc = document.getElementById('mt-passaporte-desc');
             if (passDesc) {
                 const v = Number(t.passaporteValor) || 0;
@@ -29380,6 +29389,7 @@ function renderTabJogadores() {
             : `${t.eliminados.length}`;
     }
 
+    try { if (window.PassaporteExtra) PassaporteExtra.slotVender(t); } catch (_) {}
     ativoDiv.innerHTML = ativosFiltrados.length ? ativosFiltrados.map(id => {
         const j = jogadores.find(j => j.id === id);
         const re = t.entries.filter(e => e.jogadorId === id && e.tipo === 'reentry').length;
@@ -29388,6 +29398,7 @@ function renderTabJogadores() {
                 <span style="font-weight:700;font-size:.85rem;">${j ? j.nome : 'Desconhecido'}</span>
                 ${j && j.apelido ? `<span style="font-size:.7rem;color:#52525b;margin-left:.4rem;">${j.apelido}</span>` : ''}
                 ${re ? `<span class="tag" style="background:rgba(245,158,11,.12);color:var(--gold);margin-left:.5rem;">${re}x re-entry</span>` : ''}
+                ${window.PassaporteExtra ? PassaporteExtra.marca(t, id) : ''}
             </div>
             <button onclick="abrirPagamentoJogador('${id}')" title="Abrir caixa do jogador — saldo, extrato e pagamento" style="background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.3);color:#fbbf24;padding:.25rem .5rem;border-radius:.35rem;cursor:pointer;font-family:inherit;font-size:.65rem;font-weight:700;white-space:nowrap;display:inline-flex;align-items:center;gap:.25rem;">
                 <i class="fa-solid fa-cash-register"></i> Caixa
@@ -30022,6 +30033,7 @@ function renderTabLancamentosDetalhados() {
                         <i class="fa-solid ${_rmGrupoLinha ? 'fa-repeat' : 'fa-layer-group'}" style="margin-right:.25rem;"></i> ${_rmGrupoLinha ? 'MÚLTIPLA' : 'COMBO'}
                     </span>
                     ${badges}
+                    ${window.PassaporteExtra ? PassaporteExtra.tagLanc(t, l) : ''}
                 </td>
                 <td style="padding:.55rem 1rem;text-align:right;font-weight:700;color:#e4e4e7;white-space:nowrap;" class="mono">${formatMoney(l.valor)}${l.temExtras ? '<span style="font-size:.6rem;color:#a78bfa;margin-left:.25rem;" title="Inclui taxa adm/passaporte">*</span>' : ''}</td>
                 <td style="padding:.55rem 1rem;text-align:center;white-space:nowrap;">
@@ -30058,6 +30070,7 @@ function renderTabLancamentosDetalhados() {
                 <span style="display:inline-flex;font-size:.65rem;font-weight:700;padding:.2rem .5rem;border-radius:.25rem;background:${meta.color}22;color:${meta.color};">
                     ${meta.label}
                 </span>
+                ${window.PassaporteExtra ? PassaporteExtra.tagLanc(t, l) : ''}
             </td>
             <td style="padding:.55rem 1rem;text-align:right;font-weight:700;color:#e4e4e7;white-space:nowrap;" class="mono">${formatMoney(l.valor)}${l.temExtras ? '<span style="font-size:.6rem;color:#a78bfa;margin-left:.25rem;" title="Inclui taxa adm/passaporte">*</span>' : ''}</td>
             <td style="padding:.55rem 1rem;text-align:center;white-space:nowrap;">
@@ -30288,6 +30301,9 @@ function abrirEditarTorneio(idx) {
                     '<div style="font-size:.7rem;color:#71717a;margin-top:.3rem;">Opcional. Só muda o nome que aparece (caixa, comprovante, extrato, relatórios e TV). Vazio = nome padrão.</div>' +
                 '</div>' +
             '</div>' +
+
+            // Passaporte (pode ligar/ajustar com o torneio rodando; vale para as próximas vendas)
+            ((window.PassaporteExtra) ? (function () { try { return PassaporteExtra.secaoEditar(t); } catch (_) { return ''; } })() : '') +
 
             // Setor: Valores financeiros (SOMENTE se torneio ainda não tem entries)
             (!temEntries ? (
@@ -30640,6 +30656,12 @@ async function _salvarEditarTorneio() {
         if (_elNBD) t.buyinDuploNome = (_elNBD.value || '').trim().slice(0, 30);
         if (_elNB) t.buyinNome = (_elNB.value || '').trim().slice(0, 30);
     }
+    // Passaporte (seção da edição). null = inválido (não salva nada)
+    let _ppAlterado = false;
+    if (window.PassaporteExtra && document.getElementById('edit-pp-ativo')) {
+        try { _ppAlterado = PassaporteExtra.lerEditar(t); } catch (e) { console.warn('[PASSAPORTE] editar:', e); _ppAlterado = null; }
+        if (_ppAlterado === null) return;
+    }
     // Ranking vinculado
     const _elRk = document.getElementById('edit-ranking-id');
     if (_elRk && String(t.rankingId || '') !== String(_elRk.value || '')) {
@@ -30827,6 +30849,13 @@ async function _salvarEditarTorneio() {
                 buyin_nome: (t.buyinNome && String(t.buyinNome).trim()) ? String(t.buyinNome).trim() : null,
                 buyin_duplo_nome: (t.buyinDuploNome && String(t.buyinDuploNome).trim()) ? String(t.buyinDuploNome).trim() : null,
             };
+            // Passaporte (editado na seção própria)
+            if (_ppAlterado) {
+                payload.passaporte_ativo  = !!t.passaporteAtivo;
+                payload.passaporte_valor  = Number(t.passaporteValor) || 0;
+                payload.passaporte_fichas = t.passaporteFichas || null;
+                payload.passaporte_nome   = (t.passaporteNome && String(t.passaporteNome).trim()) ? String(t.passaporteNome).trim().slice(0, 30) : null;
+            }
             // Reentrada múltipla (NOVO)
             if (_rmEditAlterado) {
                 payload.reentry_multiplo_max = (Number(t.reentryMultiploMax) > 1) ? Number(t.reentryMultiploMax) : null;
@@ -31032,9 +31061,9 @@ function renderTabInfo() {
             sub: staffFx > 0 ? (t.staffFixoModo === 'embutido' ? 'Embutido' : 'Adicional') : null,
         }),
         card({
-            lab: 'Passaporte',
+            lab: _nomePassaporte(t),
             val: ppV > 0 ? fmtBRL(ppV) : null,
-            sub: ppV > 0 ? ('+ ' + fmtNum(t.passaporteFichas || 0) + ' fichas') : null,
+            sub: ppV > 0 ? ('+ ' + fmtNum(Math.max(0, ...Object.values(t.passaporteFichas || {}).map(Number).filter(n => !isNaN(n)))) + ' fichas') : null,
         }),
     ]);
 
@@ -31220,7 +31249,7 @@ function renderTabFinanceiro() {
     const _ppTotal = (typeof getPassaporteTotal === 'function') ? (Number(getPassaporteTotal(t)) || 0) : 0;
     if (_ppTotal > 0) {
         const _ppQtd = (typeof getPassaporteCount === 'function') ? (Number(getPassaporteCount(t)) || 0) : 0;
-        linhas.push({ label: 'Passaporte', sub: `${_ppQtd} vendido${_ppQtd !== 1 ? 's' : ''} · receita do clube, fora do rake e do prize`, val: formatMoney(_ppTotal), tipo: 'passaporte' });
+        linhas.push({ label: _nomePassaporte(t), sub: `${_ppQtd} vendido${_ppQtd !== 1 ? 's' : ''} · receita do clube, fora do rake e do prize`, val: formatMoney(_ppTotal), tipo: 'passaporte' });
     }
     
     // Renderiza
@@ -33717,7 +33746,7 @@ async function _registrarEntradasCombo(t, jid, acoes) {
                 jogadorId: jid,
                 tipo: 'passaporte',
                 valor: -passValor,
-                descricao: `Passaporte · ${t.nome} · ${getJogadorNome(jid)}`,
+                descricao: `${_nomePassaporte(t)} · ${t.nome} · ${getJogadorNome(jid)}`,
                 origem: 'torneio',
                 refId: t.id,
             });
@@ -34116,7 +34145,7 @@ async function _registrarEntradaImpl() {
             jogadorId: jid,
             tipo: 'passaporte',
             valor: -passaporteCobrado,
-            descricao: `Passaporte · ${t.nome} · ${getJogadorNome(jid)}`,
+            descricao: `${_nomePassaporte(t)} · ${t.nome} · ${getJogadorNome(jid)}`,
             origem: 'torneio',
             refId: t.id,
         });
@@ -38733,6 +38762,12 @@ function getStaffFixo(t) {
 // === PASSAPORTE (produto opcional vendido junto com ações) ===
 // Receita 100% do clube. Não entra no rake, não entra no staff.
 // Cada entry pode ter um sub-objeto e.passaporte = { cobrado:true, valor:N, fichas:N }
+// Nome que aparece para o passaporte (cupom, caixa, extrato). Vazio = "Passaporte". Só texto.
+function _nomePassaporte(t) {
+    const n = (t && t.passaporteNome != null) ? String(t.passaporteNome).replace(/[<>&"'`]/g, '').trim().slice(0, 30) : '';
+    return n || 'Passaporte';
+}
+
 function getPassaporteTotal(t) {
     if (!t || !t.passaporteAtivo) return 0;
     return (t.entries || []).reduce((s, e) => {
@@ -57740,7 +57775,7 @@ function renderCaixaTorneio(t) {
                 ${resumo.lastChance > 0 ? `<div style="padding:.4rem .55rem;background:#0f0f12;border-radius:.35rem;"${tipDed(sfEmb.last_chance)}><div style="color:#52525b;font-size:.6rem;text-transform:uppercase;font-weight:700;">Last Chance</div><div style="font-family:var(--font-mono);font-weight:700;color:#a78bfa;margin-top:.1rem;">${formatMoney(lastChanceDisp)}</div><div style="font-size:.6rem;color:#52525b;">${resumo.lastChanceQtd}x</div></div>` : ''}
                 ${resumo.taxaAdm > 0 ? `<div style="padding:.4rem .55rem;background:#0f0f12;border-radius:.35rem;border:1px solid rgba(251,146,60,.3);"><div style="color:#fb923c;font-size:.6rem;text-transform:uppercase;font-weight:700;">Taxa Adm.</div><div style="font-family:var(--font-mono);font-weight:700;color:#fb923c;margin-top:.1rem;">${formatMoney(resumo.taxaAdm)}</div><div style="font-size:.6rem;color:#52525b;">${resumo.taxaAdmQtd}x</div></div>` : ''}
                 ${resumo.staffFixoTotal > 0 ? `<div style="padding:.4rem .55rem;background:#0f0f12;border-radius:.35rem;border:1px solid rgba(56,189,248,.3);" title="Staff fixo cobrado por ação. ${isEmbutido ? 'Já descontado dos cards acima (modo embutido).' : 'NÃO entra no rake — vai pra equipe (dealers + floor).'}"><div style="color:#38bdf8;font-size:.6rem;text-transform:uppercase;font-weight:700;">Staff Fixo${isEmbutido ? ' <span style="font-size:.55rem;color:#71717a;font-weight:500;">(embutido)</span>' : ''}</div><div style="font-family:var(--font-mono);font-weight:700;color:#38bdf8;margin-top:.1rem;">${formatMoney(resumo.staffFixoTotal)}</div><div style="font-size:.6rem;color:#52525b;">${resumo.staffFixoQtd}x ações</div></div>` : ''}
-                ${resumo.passaporteTotal > 0 ? `<div style="padding:.4rem .55rem;background:#0f0f12;border-radius:.35rem;border:1px solid rgba(167,139,250,.3);" title="Receita do passaporte. NÃO entra no rake — receita do clube."><div style="color:#a78bfa;font-size:.6rem;text-transform:uppercase;font-weight:700;">Passaporte</div><div style="font-family:var(--font-mono);font-weight:700;color:#a78bfa;margin-top:.1rem;">${formatMoney(resumo.passaporteTotal)}</div><div style="font-size:.6rem;color:#52525b;">${resumo.passaporteQtd}x</div></div>` : ''}
+                ${resumo.passaporteTotal > 0 ? `<div style="padding:.4rem .55rem;background:#0f0f12;border-radius:.35rem;border:1px solid rgba(167,139,250,.3);" title="Receita do passaporte. NÃO entra no rake — receita do clube."><div style="color:#a78bfa;font-size:.6rem;text-transform:uppercase;font-weight:700;">${escapeHtml(_nomePassaporte(t))}</div><div style="font-family:var(--font-mono);font-weight:700;color:#a78bfa;margin-top:.1rem;">${formatMoney(resumo.passaporteTotal)}</div><div style="font-size:.6rem;color:#52525b;">${resumo.passaporteQtd}x</div></div>` : ''}
                 ${resumo.bounties > 0 ? `<div style="padding:.4rem .55rem;background:#0f0f12;border-radius:.35rem;"><div style="color:#52525b;font-size:.6rem;text-transform:uppercase;font-weight:700;">Bounties Pagos</div><div style="font-family:var(--font-mono);font-weight:700;color:#ef4444;margin-top:.1rem;">-${formatMoney(resumo.bounties)}</div></div>` : ''}
                 <div style="padding:.4rem .55rem;background:#0f0f12;border:1px solid var(--gold);border-radius:.35rem;grid-column:span 3;display:flex;justify-content:space-between;align-items:center;"${isEmbutido ? ' title="Total cobrado dos jogadores. Inclui staff embutido."' : ''}><span style="color:var(--gold);font-size:.65rem;text-transform:uppercase;font-weight:700;">TOTAL NO CAIXA</span><span style="font-family:var(--font-mono);font-weight:800;color:var(--gold);font-size:.95rem;">${formatMoney(resumo.total - resumo.bounties)}</span></div>
             </div>
@@ -59084,6 +59119,7 @@ if (typeof localStorage !== 'undefined' && localStorage.getItem('ps_debug') === 
 <script src="/stackos-jogadores-unificar.js?v=3" defer></script>
 <script src="/stackos-cash-receber.js?v=1" defer></script>
 <script src="/stackos-modo-privado.js?v=1" defer></script>
+<script src="/stackos-passaporte.js?v=1" defer></script>
 <script src="/tv-som.js"></script>
 <style>
 #cfg-somtv .somtv-opts button { text-align:left; line-height:1.3; font-family:inherit; font-weight:700; font-size:.78rem; cursor:pointer; border-radius:.55rem; padding:.6rem .7rem; border:1px solid #27272a; background:#18181b; color:#e4e4e7; }
@@ -59670,6 +59706,7 @@ function atualizarComprovanteUI() {
       buyinDuploFichas: original.buyinDuploFichas || 0,
       buyinDuploNome: original.buyinDuploNome || '',
       buyinNome: original.buyinNome || '',
+      passaporteNome: original.passaporteNome || '',
       reentryMultiploMax: (Number(original.reentryMultiploMax) > 1) ? Number(original.reentryMultiploMax) : 0,
       reentryValor: (original.reentryValor != null) ? Number(original.reentryValor) : null,
       jackpotValor: original.jackpotValor || 0,
