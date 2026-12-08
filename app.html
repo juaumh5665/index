@@ -40696,8 +40696,9 @@ function setBarRelPeriodo(tipo) {
     if (btn) btn.classList.add('rp-active');
     const customWrap = document.getElementById('brp-custom-wrap');
 
-    if (tipo === 'hoje') { de = hoje; customWrap.style.display='none'; }
-    else if (tipo === 'ontem') { de = hoje - 86400000; ate = hoje - 1; customWrap.style.display='none'; }
+    const _dc = _relInicioDiaClube(now); // dia do clube (virada 12:00)
+    if (tipo === 'hoje') { de = _dc; ate = _dc + 86400000 - 1; customWrap.style.display='none'; }
+    else if (tipo === 'ontem') { de = _dc - 86400000; ate = _dc - 1; customWrap.style.display='none'; }
     else if (tipo === '7d') { de = hoje - 7*86400000; customWrap.style.display='none'; }
     else if (tipo === '30d') { de = hoje - 30*86400000; customWrap.style.display='none'; }
     else if (tipo === 'mes') { de = new Date(now.getFullYear(), now.getMonth(), 1).getTime(); customWrap.style.display='none'; }
@@ -42980,8 +42981,8 @@ function _cashrelGetIntervalo() {
     if (modo === 'tudo') {
         // sem filtro
     } else if (modo === 'hoje') {
-        de = new Date(agora); de.setHours(0,0,0,0);
-        ate = new Date(agora); ate.setHours(23,59,59,999);
+        de = new Date(_relInicioDiaClube(agora));            // dia do clube (virada 12:00)
+        ate = new Date(de.getTime() + 86400000 - 1);
     } else if (modo === '7d') {
         de = new Date(agora); de.setDate(de.getDate() - 7); de.setHours(0,0,0,0);
         ate = new Date(agora); ate.setHours(23,59,59,999);
@@ -43117,15 +43118,15 @@ function _pdIntervalo(per) {
     const agora = new Date();
     const hoje0 = new Date(agora); hoje0.setHours(0,0,0,0);
     let de = null, ate = null, label = '';
+    const _dc = _relInicioDiaClube(agora); // dia do clube (virada 12:00)
+    const _dh = (ts) => new Date(ts).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '');
     if (per === 'hoje') {
-        de = hoje0.getTime();
+        de = _dc;
         ate = agora.getTime();
-        label = 'Hoje · ' + hoje0.toLocaleDateString('pt-BR');
+        label = 'Hoje · desde ' + _dh(_dc);
     } else if (per === 'ontem') {
-        const o = new Date(hoje0); o.setDate(o.getDate() - 1);
-        const o2 = new Date(o); o2.setHours(23, 59, 59, 999);
-        de = o.getTime(); ate = o2.getTime();
-        label = 'Ontem · ' + o.toLocaleDateString('pt-BR');
+        de = _dc - 86400000; ate = _dc - 1;
+        label = 'Ontem · ' + _dh(de) + ' → ' + _dh(_dc);
     } else if (per === '7d') {
         const o = new Date(hoje0); o.setDate(o.getDate() - 7);
         de = o.getTime(); ate = agora.getTime();
@@ -50227,9 +50228,9 @@ function renderVendasDiretasCaixa() {
     const countEl = document.getElementById('caixa-vendas-diretas-count');
     if (!wrap || !lista) return;
 
-    // Filtra vendas diretas (tipoVenda='direta') do dia atual
+    // Filtra vendas diretas (tipoVenda='direta') do dia atual (dia do clube, virada 12:00)
     const hoje = new Date();
-    const inicioHoje = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()).getTime();
+    const inicioHoje = _relInicioDiaClube(hoje);
     const diretas = (barComandas || []).filter(c =>
         c.tipoVenda === 'direta' &&
         c.status === 'fechada' &&
@@ -52183,8 +52184,8 @@ async function _restaurarTicketVoucher(tipoTx, tvRefId, valorAbatido, jogadorId,
 // ============================================================
 function renderCaixaFechamento() {
     const hoje = new Date();
-    const inicioHoje = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()).getTime();
-    document.getElementById('fechamento-data').innerText = hoje.toLocaleDateString('pt-BR', { weekday:'long', day:'2-digit', month:'long', year:'numeric' });
+    const inicioHoje = _relInicioDiaClube(hoje); // dia do clube (virada 12:00): a noite não é cortada à meia-noite
+    document.getElementById('fechamento-data').innerText = new Date(inicioHoje).toLocaleDateString('pt-BR', { weekday:'long', day:'2-digit', month:'long', year:'numeric' }) + ' · desde ' + new Date(inicioHoje).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
     // Transações do dia não fechadas — exclui cash (tem caixa próprio por mesa) e estornadas
     const abertas = transacoes.filter(t => !t.fechamentoId && t.ts >= inicioHoje && !_isTransacaoCash(t) && !t.estornada);
@@ -52335,7 +52336,7 @@ function renderCaixaFechamento() {
 
 function confirmarFechamentoDia() {
     const hoje = new Date();
-    const inicioHoje = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()).getTime();
+    const inicioHoje = _relInicioDiaClube(hoje); // mesmo corte da tela (dia do clube)
     // Exclui cash do fechamento (tem caixa próprio) e estornadas
     const abertas = transacoes.filter(t => !t.fechamentoId && t.ts >= inicioHoje && !_isTransacaoCash(t) && !t.estornada);
 
@@ -52371,7 +52372,7 @@ function confirmarFechamentoDia() {
     const fechamento = {
         id: Date.now(),
         data: Date.now(),
-        dataLabel: hoje.toLocaleDateString('pt-BR'),
+        dataLabel: new Date(inicioHoje).toLocaleDateString('pt-BR'),
         operador: currentUser ? currentUser.nome : '-',
         qtdTransacoes: abertas.length,
         qtdComandasFechadas: 0,            // preenchido abaixo
@@ -58320,7 +58321,7 @@ function renderDashboard() {
 
     // Evita rodar se usuário não está na página do dashboard
     const hoje = new Date();
-    const hojeInicio = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()).getTime();
+    const hojeInicio = _relInicioDiaClube(hoje); // dia do clube (virada 12:00)
 
     // Data e usuário
     const diaEl = document.getElementById('dash-dia-hoje');
