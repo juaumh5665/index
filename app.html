@@ -42423,13 +42423,17 @@ function abrirRetirar(mesaId, jogadorId) {
     const m = cashMesas.find(x => x.id === mesaId);
     const j = m.jogadores.find(jj => jj.jogadorId === jogadorId && jj.status === 'ativo');
     const jog = jogadores.find(x => x.id === jogadorId);
+    if (!m || !j) return showToast('⚠️ Jogador não está ativo nesta mesa');
+    if (!Array.isArray(j.movimentos)) j.movimentos = [];
     const recompras = j.movimentos.filter(mv => mv.tipo === 'recompra').length;
+    // Buy-in pode ter sido estornado (no Caixa ou no Cash): aí não há movimento de buy-in
+    const _mvBuyinRet = j.movimentos.find(mv => mv.tipo === 'buyin') || null;
 
     const saidasAnt = j.saidasAnteriores || 0;
     const investidoAtual = j.totalInvestido - saidasAnt;
     document.getElementById('ret-info').innerHTML = `
         <div style="color:#71717a;margin-bottom:.5rem;"><strong style="color:#e4e4e7;">${esc(jog?jog.nome:'?')}</strong></div>
-        <div style="display:flex;justify-content:space-between;"><span>Buy-in inicial:</span><span style="font-family:var(--font-mono);">${formatMoney(j.movimentos[0].valor)}</span></div>
+        <div style="display:flex;justify-content:space-between;"><span>Buy-in inicial:</span><span style="font-family:var(--font-mono);">${_mvBuyinRet ? formatMoney(_mvBuyinRet.valor) : formatMoney(0) + ' <span style="color:#71717a;font-size:.75em;">(estornado)</span>'}</span></div>
         ${recompras>0?`<div style="display:flex;justify-content:space-between;margin-top:.25rem;"><span>Recompras:</span><span style="color:var(--gold);">${recompras}x</span></div>`:''}
         ${saidasAnt > 0 ? `
             <div style="display:flex;justify-content:space-between;margin-top:.25rem;"><span>Total compras:</span><span style="font-family:var(--font-mono);">${formatMoney(j.totalInvestido)}</span></div>
