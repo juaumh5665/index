@@ -54840,9 +54840,26 @@ function calcTotalFichasDict(dict) {
 // ============================================================
 let _reportPeriod = { tipo:'30d', de:null, ate:null };
 
+// Dia do clube nos relatórios: "Hoje" vai da hora de virada (padrão 12:00) até a mesma hora do dia
+// seguinte, para a noite de jogo não ser cortada à meia-noite. Config: clubes.config.relatorio_virada_hora.
+function _relViradaHora() {
+    try {
+        const h = parseInt(sbClube && sbClube.config && sbClube.config.relatorio_virada_hora, 10);
+        if (h >= 0 && h <= 23) return h;
+    } catch (_) {}
+    return 12;
+}
+function _relInicioDiaClube(now) {
+    const h = _relViradaHora();
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, 0, 0, 0);
+    if (now.getTime() < d.getTime()) d.setDate(d.getDate() - 1);
+    return d.getTime();
+}
+
 function setReportPeriod(tipo) {
     const now = new Date();
     const hoje = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const diaClube = _relInicioDiaClube(now);
     let de, ate = Date.now();
 
     document.querySelectorAll('.rp-btn').forEach(b => b.classList.remove('rp-active'));
@@ -54852,11 +54869,12 @@ function setReportPeriod(tipo) {
     const customWrap = document.getElementById('rp-custom-wrap');
 
     if (tipo === 'hoje') {
-        de = hoje;
+        de = diaClube;
+        ate = diaClube + 86400000 - 1;
         customWrap.style.display = 'none';
     } else if (tipo === 'ontem') {
-        de = hoje - 86400000;
-        ate = hoje - 1;
+        de = diaClube - 86400000;
+        ate = diaClube - 1;
         customWrap.style.display = 'none';
     } else if (tipo === '7d') {
         de = hoje - 7 * 86400000;
@@ -54886,8 +54904,9 @@ function setReportPeriod(tipo) {
     _reportPeriod = { tipo, de, ate };
 
     // Label
-    if (tipo === 'hoje') document.getElementById('rp-info').innerText = 'Hoje · ' + new Date(hoje).toLocaleDateString('pt-BR');
-    else if (tipo === 'ontem') document.getElementById('rp-info').innerText = 'Ontem · ' + new Date(de).toLocaleDateString('pt-BR');
+    const _fmtDH = (ts) => new Date(ts).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '');
+    if (tipo === 'hoje') document.getElementById('rp-info').innerText = 'Hoje · ' + _fmtDH(de) + ' → ' + _fmtDH(ate + 1);
+    else if (tipo === 'ontem') document.getElementById('rp-info').innerText = 'Ontem · ' + _fmtDH(de) + ' → ' + _fmtDH(ate + 1);
     else if (tipo === 'tudo') document.getElementById('rp-info').innerText = 'Desde o início';
     else document.getElementById('rp-info').innerText = `${new Date(de).toLocaleDateString('pt-BR')} → ${new Date(ate).toLocaleDateString('pt-BR')}`;
 
