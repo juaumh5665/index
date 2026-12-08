@@ -7210,9 +7210,9 @@ document.addEventListener('DOMContentLoaded', function(){
             </div>
         </div>
         <div id="dc-info" style="padding:1rem;background:#0f0f12;border:1px solid #1e1e23;border-radius:.6rem;margin-bottom:1rem;"></div>
-        <div style="font-size:.65rem;color:var(--gold);font-weight:700;text-transform:uppercase;letter-spacing:.1em;margin-bottom:.5rem;">Gastos por Módulo</div>
+        <div id="dc-modulos-titulo" style="font-size:.65rem;color:var(--gold);font-weight:700;text-transform:uppercase;letter-spacing:.1em;margin-bottom:.5rem;">Gastos por Módulo</div>
         <div id="dc-modulos" style="display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin-bottom:1rem;"></div>
-        <div style="font-size:.65rem;color:var(--gold);font-weight:700;text-transform:uppercase;letter-spacing:.1em;margin-bottom:.5rem;">Últimas Transações (30 dias)</div>
+        <div id="dc-transacoes-titulo" style="font-size:.65rem;color:var(--gold);font-weight:700;text-transform:uppercase;letter-spacing:.1em;margin-bottom:.5rem;">Últimas Transações (30 dias)</div>
         <div id="dc-transacoes" style="display:flex;flex-direction:column;gap:.3rem;max-height:300px;overflow-y:auto;"></div>
         <div style="margin-top:1rem;padding:.75rem;background:#0f0f12;border-radius:.5rem;font-size:.7rem;color:#71717a;text-align:center;">
             <i class="fa-solid fa-info-circle"></i> Visualização somente leitura. Para pagamentos use o menu Caixa.
@@ -58193,8 +58193,22 @@ function abrirDetalhesCliente(jid) {
         </div>
     `;
 
-    // Gastos por módulo (todo o período)
-    const txs = transacoes.filter(t => t.jogadorId === jid);
+    // Gastos por módulo e transações: do MESMO período do relatório (antes: tudo / 30 dias)
+    let txs = transacoes.filter(t => t.jogadorId === jid);
+    let _porPeriodo = false, _rotuloPeriodo = '';
+    try {
+        const _relAberto = document.getElementById('rel-clientes');
+        if (_relAberto && _relAberto.style.display !== 'none' && typeof getDadosPeriodo === 'function') {
+            txs = (getDadosPeriodo().transacoesPeriodo || []).filter(t => t.jogadorId === jid);
+            _porPeriodo = true;
+            _rotuloPeriodo = (document.getElementById('rp-info')?.textContent || '').trim();
+        }
+    } catch (_) {}
+    try {
+        const _sfx = _porPeriodo ? ` · ${_rotuloPeriodo || 'período do relatório'}` : '';
+        document.getElementById('dc-modulos-titulo').textContent = 'Gastos por Módulo' + _sfx;
+        document.getElementById('dc-transacoes-titulo').textContent = _porPeriodo ? 'Transações' + _sfx : 'Últimas Transações (30 dias)';
+    } catch (_) {}
     let torneioG = 0, cashG = 0, barG = 0;
     txs.forEach(t => {
         if (t.valor < 0) {
@@ -58221,10 +58235,10 @@ function abrirDetalhesCliente(jid) {
 
     // Últimas transações (30 dias)
     const trintaDias = Date.now() - 30 * 86400000;
-    const recentes = txs.filter(t => t.ts >= trintaDias).sort((a,b) => b.ts - a.ts).slice(0, 50);
+    const recentes = txs.filter(t => _porPeriodo || t.ts >= trintaDias).sort((a,b) => b.ts - a.ts).slice(0, 200);
     const el = document.getElementById('dc-transacoes');
     if (!recentes.length) {
-        el.innerHTML = '<div style="padding:1rem;text-align:center;color:#3f3f46;font-size:.8rem;">Nenhuma transação nos últimos 30 dias</div>';
+        el.innerHTML = `<div style="padding:1rem;text-align:center;color:#3f3f46;font-size:.8rem;">Nenhuma transação ${_porPeriodo ? 'no período' : 'nos últimos 30 dias'}</div>`;
     } else {
         el.innerHTML = recentes.map(t => `
             <div style="display:grid;grid-template-columns:auto 1fr auto;gap:.75rem;align-items:center;padding:.45rem .7rem;background:#0f0f12;border-radius:.35rem;font-size:.8rem;">
