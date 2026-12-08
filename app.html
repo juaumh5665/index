@@ -7204,8 +7204,8 @@ document.addEventListener('DOMContentLoaded', function(){
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.25rem;gap:.5rem;flex-wrap:wrap;">
             <h3 id="dc-titulo" style="font-weight:800;font-size:1.1rem;"><i class="fa-solid fa-user" style="color:var(--gold);"></i> Detalhes do Cliente</h3>
             <div style="display:flex;align-items:center;gap:.4rem;">
-                <button onclick="imprimirExtratoCompletoJogador(_dcJogadorAtual, 'simplificado')" class="btn-ghost" style="font-size:.72rem;padding:.35rem .7rem;color:#22c55e;border-color:rgba(34,197,94,.3);" title="Extrato curto (resumo apenas)"><i class="fa-solid fa-print"></i> Simplificado</button>
-                <button onclick="imprimirExtratoCompletoJogador(_dcJogadorAtual, 'detalhado')" class="btn-ghost" style="font-size:.72rem;padding:.35rem .7rem;color:#a78bfa;border-color:rgba(167,139,250,.3);" title="Extrato completo (com histórico)"><i class="fa-solid fa-print"></i> Detalhado</button>
+                <button onclick="imprimirExtratoCompletoJogador(_dcJogadorAtual, 'simplificado', window._dcPeriodo || null)" class="btn-ghost" style="font-size:.72rem;padding:.35rem .7rem;color:#22c55e;border-color:rgba(34,197,94,.3);" title="Extrato curto (resumo apenas)"><i class="fa-solid fa-print"></i> Simplificado</button>
+                <button onclick="imprimirExtratoCompletoJogador(_dcJogadorAtual, 'detalhado', window._dcPeriodo || null)" class="btn-ghost" style="font-size:.72rem;padding:.35rem .7rem;color:#a78bfa;border-color:rgba(167,139,250,.3);" title="Extrato completo (com histórico)"><i class="fa-solid fa-print"></i> Detalhado</button>
                 <button onclick="closeModal('modal-detalhes-cliente')" style="background:none;border:none;color:#52525b;font-size:1.4rem;cursor:pointer;margin-left:.3rem;">&times;</button>
             </div>
         </div>
@@ -58060,16 +58060,19 @@ function salvarBlindsAndamento() {
 //                      (sem histórico — pra economizar papel)
 // Respeita o gate da feature 'impressao_termica' via abrirPreviewImpressao.
 // ============================================================
-function gerarExtratoCompletoJogador(jid, modo) {
+function gerarExtratoCompletoJogador(jid, modo, periodo) {
     modo = modo || 'detalhado';
+    // periodo opcional {de, ate, rotulo}: extrato só do período (aberto pelo relatório de Clientes)
+    const _per = (periodo && periodo.de != null && periodo.ate != null) ? periodo : null;
     const j = jogadores.find(x => x.id === jid);
     if (!j) return '';
     const col = _printColWidth();
     let txt = _printHeaderCfg();
 
     // Título (varia por modo)
-    const titulo = modo === 'simplificado' ? 'EXTRATO SIMPLIFICADO' : 'EXTRATO DO JOGADOR';
+    const titulo = _per ? (modo === 'simplificado' ? 'EXTRATO DO PERIODO' : 'EXTRATO DO PERIODO (DET.)') : (modo === 'simplificado' ? 'EXTRATO SIMPLIFICADO' : 'EXTRATO DO JOGADOR');
     txt += _printCenter(titulo, col) + '\n';
+    if (_per) txt += _printCenter(String(_per.rotulo || (new Date(_per.de).toLocaleString('pt-BR') + ' a ' + new Date(_per.ate).toLocaleString('pt-BR'))).slice(0, col), col) + '\n';
     txt += _printLine('=', col) + '\n';
 
     // Identificação (no simplificado, menos linhas)
@@ -58083,27 +58086,31 @@ function gerarExtratoCompletoJogador(jid, modo) {
     txt += _printLine('=', col) + '\n';
 
     // Coleta TODAS as transações do jogador
-    const txs = transacoes.filter(t => t.jogadorId === jid)
+    const txs = transacoes.filter(t => t.jogadorId === jid && (!_per || (t.ts >= _per.de && t.ts <= _per.ate)))
                           .sort((a, b) => b.ts - a.ts); // mais recente primeiro
 
     if (txs.length === 0) {
-        txt += '\n' + _printCenter('Nenhuma movimentação', col) + '\n';
+        txt += '\n' + _printCenter(_per ? 'Nenhuma movimentação no período' : 'Nenhuma movimentação', col) + '\n';
+        if (_per) txt += _printPad('Saldo total na casa:', formatMoney(getSaldoJogador(jid)), col) + '\n';
         txt += _printLine('=', col) + '\n';
         return txt;
     }
 
     // Totais por módulo
-    let totTorneio = 0, totCash = 0, totBar = 0, totRecebido = 0;
+    let totTorneio = 0, totCash = 0, totBar = 0, totRecebido = 0, totOutros = 0;
     txs.forEach(t => {
         if (t.valor < 0) {
             if (t.origem === 'torneio') totTorneio += Math.abs(t.valor);
             else if (t.origem === 'cash') totCash += Math.abs(t.valor);
             else if (t.origem === 'bar') totBar += Math.abs(t.valor);
+            else totOutros += Math.abs(t.valor);
         } else {
             totRecebido += t.valor;
         }
     });
-    const saldo = getSaldoJogador(jid);
+    const saldoTotalCasa = getSaldoJogador(jid);
+    // No extrato do período, o "saldo" é o líquido do período; o total da casa vai à parte
+    const saldo = _per ? Math.round(txs.reduce((sm, t) => sm + (Number(t.valor) || 0), 0) * 100) / 100 : saldoTotalCasa;
 
     // === Resumo por módulo ===
     txt += '\n' + _printCenter('RESUMO POR MODULO', col) + '\n';
@@ -58111,13 +58118,17 @@ function gerarExtratoCompletoJogador(jid, modo) {
     if (totTorneio > 0) txt += _printPad('Torneios:', formatMoney(totTorneio), col) + '\n';
     if (totCash > 0)    txt += _printPad('Cash Game:', formatMoney(totCash), col) + '\n';
     if (totBar > 0)     txt += _printPad('Bar:', formatMoney(totBar), col) + '\n';
+    if (_per && totOutros > 0) txt += _printPad('Outros débitos:', formatMoney(totOutros), col) + '\n';
     if (totRecebido > 0) txt += _printPad('Recebimentos:', '-' + formatMoney(totRecebido), col) + '\n';
     txt += _printLine('-', col) + '\n';
 
     // Saldo destaque
-    const saldoLabel = saldo < 0 ? 'TOTAL DEVEDOR:' : (saldo > 0 ? 'CREDITO A FAVOR:' : 'SALDO ZERADO:');
+    const saldoLabel = _per
+        ? (saldo < 0 ? 'DEVE NO PERIODO:' : (saldo > 0 ? 'CREDITO NO PERIODO:' : 'PERIODO ZERADO:'))
+        : (saldo < 0 ? 'TOTAL DEVEDOR:' : (saldo > 0 ? 'CREDITO A FAVOR:' : 'SALDO ZERADO:'));
     const saldoStr = formatMoney(Math.abs(saldo));
     txt += _printPad(saldoLabel, saldoStr, col) + '\n';
+    if (_per) txt += _printPad('Saldo total na casa:', formatMoney(saldoTotalCasa), col) + '\n';
     txt += _printLine('=', col) + '\n';
 
     // === Histórico (SÓ no modo detalhado) ===
@@ -58143,7 +58154,8 @@ function gerarExtratoCompletoJogador(jid, modo) {
         // Resumo final repetido (só no detalhado pra confirmar)
         txt += '\n';
         txt += _printPad('Total transacoes:', String(txs.length), col) + '\n';
-        txt += _printPad('Saldo atual:', formatMoney(saldo), col) + '\n';
+        txt += _printPad(_per ? 'Saldo do período:' : 'Saldo atual:', formatMoney(saldo), col) + '\n';
+        if (_per) txt += _printPad('Saldo total na casa:', formatMoney(saldoTotalCasa), col) + '\n';
         txt += _printLine('=', col) + '\n';
     }
 
@@ -58155,12 +58167,12 @@ function gerarExtratoCompletoJogador(jid, modo) {
     return txt;
 }
 
-function imprimirExtratoCompletoJogador(jid, modo) {
+function imprimirExtratoCompletoJogador(jid, modo, periodo) {
     modo = modo || 'detalhado';
     const j = jogadores.find(x => x.id === jid);
     if (!j) { showToast('⚠️ Jogador não encontrado'); return; }
-    const txt = gerarExtratoCompletoJogador(jid, modo);
-    const titulo = modo === 'simplificado' ? 'Extrato Simplificado' : 'Extrato do Jogador';
+    const txt = gerarExtratoCompletoJogador(jid, modo, periodo);
+    const titulo = periodo ? ('Extrato do Período' + (periodo.rotulo ? ' · ' + periodo.rotulo : '')) : (modo === 'simplificado' ? 'Extrato Simplificado' : 'Extrato do Jogador');
     abrirPreviewImpressao(titulo, txt);
     if (typeof logAudit === 'function') {
         try { logAudit('IMPRESSAO', titulo + ' · ' + j.nome); } catch(_) {}
@@ -58204,6 +58216,7 @@ function abrirDetalhesCliente(jid) {
             _rotuloPeriodo = (document.getElementById('rp-info')?.textContent || '').trim();
         }
     } catch (_) {}
+    window._dcPeriodo = _porPeriodo && typeof _reportPeriod !== 'undefined' ? { de: _reportPeriod.de, ate: _reportPeriod.ate, rotulo: _rotuloPeriodo } : null;
     try {
         const _sfx = _porPeriodo ? ` · ${_rotuloPeriodo || 'período do relatório'}` : '';
         document.getElementById('dc-modulos-titulo').textContent = 'Gastos por Módulo' + _sfx;
@@ -58247,6 +58260,28 @@ function abrirDetalhesCliente(jid) {
                 <span style="font-family:var(--font-mono);font-weight:700;color:${t.valor<0?'#ef4444':'#22c55e'};">${t.valor<0?'':'+'}${formatMoney(t.valor)}</span>
             </div>`).join('');
     }
+
+    // Resumo do período: quanto gastou, quanto pagou e quanto deve só deste período
+    try {
+        let _res = document.getElementById('dc-periodo-resumo');
+        if (!_res) {
+            _res = document.createElement('div');
+            _res.id = 'dc-periodo-resumo';
+            const _mods = document.getElementById('dc-modulos');
+            _mods.parentNode.insertBefore(_res, _mods.nextSibling);
+        }
+        if (_porPeriodo) {
+            const _gasto = txs.filter(t => t.valor < 0).reduce((sm, t) => sm + Math.abs(t.valor), 0);
+            const _pago = txs.filter(t => t.valor > 0).reduce((sm, t) => sm + t.valor, 0);
+            const _liq = Math.round((_pago - _gasto) * 100) / 100;
+            _res.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;padding:.6rem .8rem;background:#0f0f12;border:1px solid #27272a;border-radius:.5rem;margin:-.4rem 0 1rem;font-size:.8rem;';
+            _res.innerHTML = `<span style="color:#a1a1aa;">Gastou <b style="color:#ef4444;font-family:var(--font-mono);">${formatMoney(_gasto)}</b> · Pagou/recebeu <b style="color:#22c55e;font-family:var(--font-mono);">${formatMoney(_pago)}</b></span>
+                <span style="font-weight:800;font-family:var(--font-mono);color:${_liq < 0 ? '#ef4444' : _liq > 0 ? '#84cc16' : '#71717a'};">${_liq < 0 ? 'Deve no período ' + formatMoney(-_liq) : _liq > 0 ? 'Crédito no período ' + formatMoney(_liq) : 'Período zerado'}</span>`;
+        } else {
+            _res.style.cssText = 'display:none;';
+            _res.innerHTML = '';
+        }
+    } catch (_) {}
 
     openModal('modal-detalhes-cliente');
 }
