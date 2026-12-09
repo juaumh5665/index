@@ -18,7 +18,8 @@
     const TRILHAS = [
         { id: 'dono',  nome: 'Dono e administração', ico: 'fa-crown' },
         { id: 'caixa', nome: 'Caixa e operação',     ico: 'fa-cash-register' },
-        { id: 'floor', nome: 'Floor e TV',           ico: 'fa-tv' }
+        { id: 'floor', nome: 'Floor e TV',           ico: 'fa-tv' },
+        { id: 'torneio', nome: 'Torneio por dentro', ico: 'fa-trophy' }
     ];
     const ROLE_TRILHA = { admin: 'dono', caixa: 'caixa', recepcao: 'caixa', dealer: 'floor' };
 
