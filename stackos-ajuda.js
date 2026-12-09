@@ -38,6 +38,10 @@
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const idOk = (id) => /^[0-9a-f-]{36}$/i.test(String(id || ''));
     const ytOk = (id) => /^[A-Za-z0-9_-]{11}$/.test(String(id || ''));
+    // Arquivo hospedado no próprio site (ex.: /ajuda-videos/01-configurar-o-clube.mp4) ou https://
+    const arqOk = (u) => /^(\/ajuda-videos\/[A-Za-z0-9._-]+\.mp4|https:\/\/[^\s"'<>]+\.mp4)$/i.test(String(u || ''));
+    const temVideo = (v) => !!v && (ytOk(v.youtube_id) || arqOk(v.video_url));
+    const capa = (v) => ytOk(v.youtube_id) ? `https://i.ytimg.com/vi/${v.youtube_id}/mqdefault.jpg` : (arqOk(v.video_url) ? v.video_url.replace(/\.mp4$/i, '.jpg') : '');
 
     function ytId(txt) {
         const s = String(txt || '').trim();
@@ -64,7 +68,7 @@
     }
     const daTrilha = (t) => S.videos.filter(v => v.trilha === t && (v.ativo || S.admin)).sort((a, b) => (a.ordem - b.ordem) || String(a.titulo).localeCompare(b.titulo));
     const ativos = () => S.videos.filter(v => v.ativo);
-    const naoVistos = () => ativos().filter(v => ytOk(v.youtube_id) && !S.vistos.has(v.id)).length;
+    const naoVistos = () => ativos().filter(v => temVideo(v) && !S.vistos.has(v.id)).length;
 
     // ---------------- dados ----------------
     async function carregar(forcar) {
@@ -179,10 +183,10 @@
         const tag = !v.ativo ? '<span style="color:#f87171">Desativado</span>'
             : visto ? '<span style="color:#22c55e"><i class="fa-solid fa-check"></i> Assistido</span>'
             : (v.id === proximoId ? '<span style="color:#f59e0b">Próximo da trilha</span>' : '');
-        const semVideo = !ytOk(v.youtube_id);
+        const semVideo = !temVideo(v);
         return `<button type="button" onclick="CentralAjuda.play('${v.id}')" style="all:unset;cursor:pointer;display:flex;flex-direction:column;gap:.6rem;min-width:0;${v.ativo ? '' : 'opacity:.55;'}">
             <div style="position:relative;aspect-ratio:16/9;border-radius:.75rem;background:#141417;border:1px solid #27272a;overflow:hidden;">
-                ${semVideo ? '' : `<img src="https://i.ytimg.com/vi/${v.youtube_id}/mqdefault.jpg" alt="" loading="lazy" onerror="this.remove()" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.55;">`}
+                ${semVideo ? '' : `<img src="${esc(capa(v))}" alt="" loading="lazy" onerror="this.remove()" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.55;">`}
                 <div style="position:absolute;left:.8rem;top:.7rem;font-family:var(--font-mono);font-size:.72rem;font-weight:700;color:#a1a1aa;">${String(idx + 1).padStart(2, '0')}</div>
                 <div style="position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:999px;background:${visto ? '#27272a' : '#f59e0b'};display:flex;align-items:center;justify-content:center;color:${visto ? '#e4e4e7' : '#0a0a0b'};font-size:1rem;"><i class="fa-solid ${semVideo ? 'fa-clock' : 'fa-play'}" style="margin-left:${semVideo ? 0 : 3}px"></i></div>
                 ${v.duracao ? `<div style="position:absolute;right:.6rem;top:.6rem;background:rgba(10,10,11,.85);color:#e4e4e7;font-family:var(--font-mono);font-size:.7rem;font-weight:700;padding:.15rem .45rem;border-radius:.35rem;">${esc(v.duracao)}</div>` : ''}
@@ -238,7 +242,7 @@
         } else {
             lista = daTrilha(S.aba);
         }
-        const proximo = lista.find(v => v.ativo && ytOk(v.youtube_id) && !S.vistos.has(v.id));
+        const proximo = lista.find(v => v.ativo && temVideo(v) && !S.vistos.has(v.id));
         const abas = TRILHAS.map(t => {
             const on = t.id === S.aba && !busca;
             const n = daTrilha(t.id).length;
@@ -307,14 +311,22 @@
 
     function play(id, inicio) {
         const v = S.videos.find(x => x.id === id); if (!v) return;
-        if (!ytOk(v.youtube_id)) { toast('🎬 Este vídeo ainda está sendo gravado'); return; }
+        if (!temVideo(v)) { toast('🎬 Este vídeo ainda está sendo gravado'); return; }
         const tri = TRILHAS.find(t => t.id === v.trilha);
         const lista = daTrilha(v.trilha).filter(x => x.ativo || superAdmin());
         const pos = lista.findIndex(x => x.id === v.id);
-        const prox = lista.slice(pos + 1).find(x => ytOk(x.youtube_id) && x.ativo);
+        const prox = lista.slice(pos + 1).find(x => temVideo(x) && x.ativo);
         const caps = Array.isArray(v.capitulos) ? v.capitulos : [];
         const start = Math.max(0, parseInt(inicio, 10) || 0);
-        const src = `https://www.youtube-nocookie.com/embed/${v.youtube_id}?rel=0&modestbranding=1&playsinline=1${start ? `&start=${start}&autoplay=1` : ''}`;
+        const usaYt = ytOk(v.youtube_id);
+        const src = usaYt ? `https://www.youtube-nocookie.com/embed/${v.youtube_id}?rel=0&modestbranding=1&playsinline=1${start ? `&start=${start}&autoplay=1` : ''}` : v.video_url;
+        // Mesmo vídeo já aberto no player próprio: só pula para o capítulo, sem recarregar
+        const vidAberto = document.getElementById('ajuda-video');
+        if (!usaYt && vidAberto && S.aberto === v.id && inicio != null) {
+            try { vidAberto.currentTime = start; vidAberto.play().catch(() => {}); } catch (_) {}
+            document.querySelectorAll('#ajuda-player [data-cap]').forEach(b => { const on = Number(b.dataset.cap) === start; b.style.background = on ? '#1c1a12' : 'transparent'; const sp = b.querySelectorAll('span'); if (sp[0]) sp[0].style.color = on ? '#f59e0b' : '#71717a'; if (sp[1]) sp[1].style.color = on ? '#fff' : '#a1a1aa'; });
+            return;
+        }
         const visto = S.vistos.has(v.id);
 
         let m = document.getElementById('ajuda-player');
@@ -329,7 +341,8 @@
         m.innerHTML = `<div role="dialog" aria-label="${esc(v.titulo)}" style="width:min(1120px,100%);max-height:100%;overflow:auto;background:#111113;border:1px solid #27272a;border-radius:1rem;display:flex;flex-wrap:wrap;">
             <div style="flex:999 1 520px;min-width:0;display:flex;flex-direction:column;">
                 <div style="position:relative;width:100%;aspect-ratio:16/9;background:#000;">
-                    <iframe src="${src}" title="${esc(v.titulo)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" style="position:absolute;inset:0;width:100%;height:100%;border:0;"></iframe>
+                    ${usaYt ? `<iframe src="${src}" title="${esc(v.titulo)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" style="position:absolute;inset:0;width:100%;height:100%;border:0;"></iframe>`
+                    : `<video id="ajuda-video" src="${esc(src)}" poster="${esc(capa(v))}" controls autoplay playsinline preload="metadata" title="${esc(v.titulo)}" style="position:absolute;inset:0;width:100%;height:100%;background:#000;"></video>`}
                 </div>
                 <div style="padding:1.1rem 1.4rem;display:flex;flex-direction:column;gap:.4rem;">
                     <div style="font-size:.7rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#f59e0b;">${esc(tri ? tri.nome : '')} · ${pos + 1} de ${lista.length}</div>
@@ -343,7 +356,7 @@
                     <button type="button" onclick="CentralAjuda.fechar()" aria-label="Fechar" style="cursor:pointer;width:44px;height:44px;border:0;background:transparent;color:#a1a1aa;border-radius:.6rem;display:flex;align-items:center;justify-content:center;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
                 </div>
                 <ol style="list-style:none;margin:0;padding:.5rem;display:flex;flex-direction:column;gap:2px;flex:1;">
-                    ${caps.map(cp => { const s = segundos(cp.t); const on = start && s === start; return `<li><button type="button" onclick="CentralAjuda.play('${v.id}',${s})" style="all:unset;cursor:pointer;box-sizing:border-box;width:100%;display:flex;gap:.7rem;align-items:baseline;padding:.6rem .65rem;border-radius:.5rem;background:${on ? '#1c1a12' : 'transparent'};">
+                    ${caps.map(cp => { const s = segundos(cp.t); const on = start && s === start; return `<li><button type="button" data-cap="${s}" onclick="CentralAjuda.play('${v.id}',${s})" style="all:unset;cursor:pointer;box-sizing:border-box;width:100%;display:flex;gap:.7rem;align-items:baseline;padding:.6rem .65rem;border-radius:.5rem;background:${on ? '#1c1a12' : 'transparent'};">
                         <span style="flex:none;width:42px;font-family:var(--font-mono);font-size:.75rem;font-weight:700;color:${on ? '#f59e0b' : '#71717a'};">${esc(cp.t)}</span>
                         <span style="font-size:.82rem;font-weight:600;color:${on ? '#fff' : '#a1a1aa'};line-height:1.4;">${esc(cp.txt)}</span></button></li>`; }).join('')}
                 </ol>
@@ -381,7 +394,7 @@
                     <div style="font-family:var(--font-mono);font-size:.75rem;color:#71717a;width:28px;">${v.ordem}</div>
                     <div style="flex:1 1 240px;min-width:0;">
                         <div style="font-size:.85rem;font-weight:700;color:#fff;">${esc(v.titulo)}</div>
-                        <div style="font-size:.72rem;color:#71717a;">${ytOk(v.youtube_id) ? 'YouTube ' + esc(v.youtube_id) : '<span style="color:#fbbf24">sem vídeo (aparece como “Em breve”)</span>'}${v.duracao ? ' · ' + esc(v.duracao) : ''}${v.primeiros_passos != null ? ' · primeiros passos #' + v.primeiros_passos : ''}${v.tela ? ' · tela: ' + esc(v.tela) : ''}${(v.capitulos || []).length ? ' · ' + v.capitulos.length + ' capítulos' : ''}</div>
+                        <div style="font-size:.72rem;color:#71717a;">${ytOk(v.youtube_id) ? 'YouTube ' + esc(v.youtube_id) : (arqOk(v.video_url) ? 'Arquivo ' + esc(v.video_url) : '<span style="color:#fbbf24">sem vídeo (aparece como “Em breve”)</span>')}${v.duracao ? ' · ' + esc(v.duracao) : ''}${v.primeiros_passos != null ? ' · primeiros passos #' + v.primeiros_passos : ''}${v.tela ? ' · tela: ' + esc(v.tela) : ''}${(v.capitulos || []).length ? ' · ' + v.capitulos.length + ' capítulos' : ''}</div>
                     </div>
                     <span style="font-size:.65rem;font-weight:800;padding:.15rem .45rem;border-radius:.3rem;background:${v.ativo ? 'rgba(34,197,94,.12)' : '#27272a'};color:${v.ativo ? '#86efac' : '#a1a1aa'};">${v.ativo ? 'ATIVO' : 'INATIVO'}</span>
                     <button type="button" onclick="CentralAjuda.editar('${v.id}')" style="cursor:pointer;background:#18181b;border:1px solid #3f3f46;color:#e4e4e7;border-radius:.45rem;padding:.4rem .7rem;font:700 .75rem Manrope,sans-serif;"><i class="fa-solid fa-pen"></i> Editar</button>
@@ -423,6 +436,7 @@
             <label style="${rot}">Título<input id="aj-titulo" type="text" required maxlength="120" placeholder="Lançar buy-in, rebuy e add-on" value="${esc(v ? v.titulo : '')}" style="${campo}"></label>
             <label style="${rot}">Descrição (uma linha)<input id="aj-desc" type="text" maxlength="200" value="${esc(v ? v.descricao || '' : '')}" style="${campo}"></label>
             <label style="${rot}">Link do YouTube (não listado) — deixe vazio para mostrar “Em breve”<input id="aj-yt" type="text" placeholder="https://youtu.be/..." value="${esc(v && v.youtube_id ? 'https://youtu.be/' + v.youtube_id : '')}" style="${campo}"></label>
+            <label style="${rot}">Arquivo de vídeo no site (usado quando não há link do YouTube)<input id="aj-arq" type="text" placeholder="/ajuda-videos/01-configurar-o-clube.mp4" value="${esc(v ? v.video_url || '' : '')}" style="${campo}"></label>
             <label style="${rot}">Capítulos (um por linha: tempo e texto)<textarea id="aj-caps" rows="5" placeholder="0:00 Onde fica o botão&#10;0:25 Buy-in comum e buy-in duplo" style="${campo}resize:vertical;">${esc(v ? capitulosTexto(v.capitulos) : '')}</textarea></label>
             <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem;">
                 <label style="${rot}">Posição nos Primeiros passos (vazio = não entra)<input id="aj-passos" type="number" min="1" value="${v && v.primeiros_passos != null ? v.primeiros_passos : ''}" style="${campo}"></label>
@@ -449,10 +463,12 @@
         const ytTxt = g('aj-yt').trim();
         const yid = ytTxt ? ytId(ytTxt) : null;
         if (ytTxt && !yid) { toast('⚠️ Link do YouTube não reconhecido'); return; }
+        const arq = g('aj-arq').trim();
+        if (arq && !arqOk(arq)) { toast('⚠️ Arquivo de vídeo inválido (use /ajuda-videos/nome.mp4)'); return; }
         const passos = g('aj-passos').trim();
         const row = {
             trilha: g('aj-trilha'), ordem: parseInt(g('aj-ordem'), 10) || 0, titulo,
-            descricao: g('aj-desc').trim() || null, youtube_id: yid, duracao: g('aj-duracao').trim() || null,
+            descricao: g('aj-desc').trim() || null, youtube_id: yid, video_url: arq || null, duracao: g('aj-duracao').trim() || null,
             capitulos: lerCapitulos(g('aj-caps')), tela: g('aj-tela').trim() || null,
             primeiros_passos: passos ? parseInt(passos, 10) : null,
             ativo: !!(document.getElementById('aj-ativo') || {}).checked,
@@ -519,7 +535,7 @@
         proximo: (atual, prox) => { marcarVisto(atual, true); play(prox); },
         gerenciar: (on) => { S.admin = !!on && superAdmin(); render(); },
         // usado pela etapa 4 (botões "?"): vídeo ativo cadastrado para uma tela
-        videoDaTela: (tela) => ativos().find(v => v.tela === tela && ytOk(v.youtube_id)) || null,
+        videoDaTela: (tela) => ativos().find(v => v.tela === tela && temVideo(v)) || null,
         ativo: visivel
     };
 })();
