@@ -158,6 +158,38 @@
         }
         const pg = document.getElementById('page-ajuda');
         if (pg && pg.style.display !== 'none' && !mostrar) { try { showPage('dashboard'); } catch (_) {} }
+        try { atualizarTopo(); } catch (_) {}
+    }
+
+    // ---------------- botão do topo (AJUDA) ----------------
+    // Com a Central ligada: botão dourado "Ajuda e vídeos" com o progresso dos Primeiros passos.
+    // Desligada: volta exatamente ao botão AJUDA original (tutoriais em texto).
+    let _topoOrig = null, _topoChave = null;
+    function atualizarTopo() {
+        const btn = document.querySelector('button[onclick="abrirCentralAjuda()"]');
+        if (!btn) return;
+        if (!_topoOrig) _topoOrig = { html: btn.innerHTML, css: btn.getAttribute('style') || '', title: btn.title, click: btn.onclick, over: btn.onmouseover, out: btn.onmouseout };
+        const passos = ativos().filter(v => v.primeiros_passos != null && temVideo(v));
+        const feitos = passos.filter(v => S.vistos.has(v.id)).length;
+        const ligado = visivel() && S.carregado;
+        const chave = ligado ? `on|${feitos}|${passos.length}` : 'off';
+        if (chave === _topoChave) return;
+        _topoChave = chave;
+        if (!ligado) {
+            btn.innerHTML = _topoOrig.html; btn.setAttribute('style', _topoOrig.css); btn.title = _topoOrig.title;
+            btn.onclick = _topoOrig.click; btn.onmouseover = _topoOrig.over; btn.onmouseout = _topoOrig.out;
+            return;
+        }
+        const emAndamento = passos.length > 0 && feitos < passos.length;
+        const pct = passos.length ? Math.round(feitos / passos.length * 100) : 0;
+        btn.setAttribute('style', 'background:#f59e0b;border:1px solid #f59e0b;color:#0a0a0b;cursor:pointer;padding:.35rem .7rem;border-radius:.45rem;font-size:.72rem;font-weight:800;display:inline-flex;align-items:center;gap:.45rem;font-family:Manrope,sans-serif;transition:background .15s;white-space:nowrap;');
+        btn.innerHTML = '<i class="fa-solid fa-circle-play"></i><span>Ajuda e vídeos</span>' + (emAndamento
+            ? `<span title="Primeiros passos" style="display:inline-flex;align-items:center;gap:.35rem;padding-left:.45rem;border-left:1px solid rgba(10,10,11,.25);"><span style="width:44px;height:5px;background:rgba(10,10,11,.25);border-radius:999px;overflow:hidden;display:inline-block;"><span style="display:block;width:${pct}%;height:100%;background:#0a0a0b;border-radius:999px;"></span></span><span style="font-family:var(--font-mono);font-size:.66rem;">${feitos} de ${passos.length}</span></span>`
+            : '');
+        btn.title = emAndamento ? `Primeiros passos: ${feitos} de ${passos.length} vídeos assistidos` : 'Central de Ajuda: vídeos e tutoriais';
+        btn.onclick = (e) => { e.preventDefault(); abrir(); };
+        btn.onmouseover = () => { btn.style.background = '#fbbf24'; };
+        btn.onmouseout = () => { btn.style.background = '#f59e0b'; };
     }
 
     async function abrir() {
