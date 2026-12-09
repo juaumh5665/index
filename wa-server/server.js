@@ -2,7 +2,20 @@ const express = require('express');
 const cors = require('cors');
 const fs = require('fs');
 const path = require('path');
-const { makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion } = require('@whiskeysockets/baileys');
+// Baileys 7.x é ESM-only: carrega via import() dinâmico (funciona em qualquer Node >= 20)
+let _baileys = null;
+async function loadBaileys() {
+    if (!_baileys) {
+        const m = await import('@whiskeysockets/baileys');
+        _baileys = {
+            makeWASocket: m.makeWASocket || m.default,
+            useMultiFileAuthState: m.useMultiFileAuthState,
+            DisconnectReason: m.DisconnectReason,
+            fetchLatestBaileysVersion: m.fetchLatestBaileysVersion,
+        };
+    }
+    return _baileys;
+}
 const QRCode = require('qrcode');
 const pino = require('pino');
 
@@ -57,11 +70,14 @@ async function connectSocket(sessionId, isReconnect = false) {
         }
     }
 
+    const { makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion } = await loadBaileys();
     const { state, saveCreds } = await useMultiFileAuthState(`./auth_sessions/${sessionId}`);
-    const { version } = await fetchLatestBaileysVersion();
+    // Versão do WhatsApp Web: tenta a mais recente; se falhar, usa a embutida na lib
+    let version;
+    try { ({ version } = await fetchLatestBaileysVersion()); } catch (e) { console.warn(`[${sessionId}] fetchLatestBaileysVersion falhou, usando versão padrão da lib`); }
 
     const sock = makeWASocket({
-        version,
+        ...(version ? { version } : {}),
         auth: state,
         logger: pino({ level: 'silent' }),
         browser: ['StackOS', 'Chrome', '10.0'],
