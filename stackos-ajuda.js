@@ -19,7 +19,9 @@
         { id: 'dono',  nome: 'Dono e administração', ico: 'fa-crown' },
         { id: 'caixa', nome: 'Caixa e operação',     ico: 'fa-cash-register' },
         { id: 'floor', nome: 'Floor e TV',           ico: 'fa-tv' },
-        { id: 'torneio', nome: 'Torneio por dentro', ico: 'fa-trophy' }
+        { id: 'torneio', nome: 'Torneio por dentro', ico: 'fa-trophy' },
+        { id: 'cash', nome: 'Cash Game', ico: 'fa-coins' },
+        { id: 'convites', nome: 'Convites', ico: 'fa-bullhorn' }
     ];
     const ROLE_TRILHA = { admin: 'dono', caixa: 'caixa', recepcao: 'caixa', dealer: 'floor' };
 
