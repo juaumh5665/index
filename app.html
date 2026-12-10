@@ -35116,6 +35116,12 @@ function _renderMiniLayoutComum(layout, t, d) {
     };
     const c = colors[layout] || colors.classico;
 
+    // Blinds/ante já preenchidos no render (mesma regra do tick), sem piscar "0 / 0"
+    const _cur = (t.blinds || [])[t.nivelAtual];
+    let blindsTxt = '—', anteTxt = '—';
+    if (_cur && _cur.isBreak) { blindsTxt = '⏸ Intervalo'; anteTxt = `${_cur.tempo || 10} min de pausa`; }
+    else if (_cur) { blindsTxt = `${(_cur.sb ?? 0).toLocaleString()} / ${(_cur.bb ?? 0).toLocaleString()}`; anteTxt = `Ante: ${(_cur.ante ?? 0).toLocaleString()}`; }
+
     // Minimalista esconde KPIs e topo (igual hide-on-min da TV real)
     const showTopAndKpis = layout !== 'minimalista';
 
@@ -35144,8 +35150,8 @@ function _renderMiniLayoutComum(layout, t, d) {
                 ${showTopAndKpis ? `<div style="font-size:.55rem;color:${c.label};text-transform:uppercase;letter-spacing:.25em;font-weight:800;"><span id="mt-nivel-label">${'Nível ' + d.nivelJogo}</span> <span style="opacity:.5;">/ ${d.totalNiveis}</span></div>` : `<div id="mt-nivel-label" style="display:none;"></div>`}
                 <div id="mt-timer" class="mono" style="font-size:${layout==='minimalista'?'5.5rem':'4.5rem'};line-height:1;letter-spacing:-.04em;font-weight:700;color:${c.timer};text-shadow:${c.timerGlow||'none'};margin:.25rem 0;">${formatTime(t.tempoRestante || 0)}</div>
                 <div class="timer-bar-bg" style="width:60%;opacity:.5;margin:.15rem 0 .5rem;"><div id="mt-timer-bar" class="timer-bar" style="width:100%;"></div></div>
-                <div id="mt-blinds-display" style="font-size:${layout==='minimalista'?'2.2rem':'1.8rem'};font-weight:800;line-height:1;color:${c.blinds};text-shadow:${c.blindsGlow||'none'};">0 / 0</div>
-                <div id="mt-ante-display" style="font-size:.65rem;color:${c.label};margin-top:.4rem;text-transform:uppercase;letter-spacing:.2em;font-weight:700;">Ante 0</div>
+                <div id="mt-blinds-display" style="font-size:${layout==='minimalista'?'2.2rem':'1.8rem'};font-weight:800;line-height:1;color:${c.blinds};text-shadow:${c.blindsGlow||'none'};">${escapeHtml(blindsTxt)}</div>
+                <div id="mt-ante-display" style="font-size:.65rem;color:${c.label};margin-top:.4rem;text-transform:uppercase;letter-spacing:.2em;font-weight:700;">${escapeHtml(anteTxt)}</div>
             </div>
 
             ${showTopAndKpis ? `
