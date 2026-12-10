@@ -35777,21 +35777,23 @@ function _jOnBloqueadoChange() {
 
 // --- Cálculo de dívida atual do jogador ---
 function _credGetDividaJogador(jogadorId) {
-    // Reusa _getSaldoJogador se existir (saldo negativo = devendo)
-    if (typeof _getSaldoJogador === 'function') {
-        const saldo = _getSaldoJogador(jogadorId);
-        return saldo < 0 ? -saldo : 0;
-    }
-    // Fallback: calcula a partir das comandas abertas e caixa
+    // Dívida = saldo devedor do jogador (todas as áreas) + o que ainda não foi cobrado das comandas abertas.
+    // (Antes chamava _getSaldoJogador, que não existe, e lia i.preco nas comandas — a dívida dava sempre 0.)
+    // Só leitura: usa getSaldoJogador e calcCobrarComanda sem alterar nada.
     let divida = 0;
-    if (typeof barComandas !== 'undefined') {
-        barComandas.filter(c => c.jogadorId === jogadorId && c.status === 'aberta').forEach(c => {
-            const total = (c.itens || []).reduce((s,i) => s + (Number(i.preco)*Number(i.qtd) || 0), 0);
-            const pago = Number(c.pago || 0);
-            divida += Math.max(0, total - pago);
-        });
-    }
-    return divida;
+    try {
+        if (typeof getSaldoJogador === 'function') {
+            const saldo = Number(getSaldoJogador(jogadorId)) || 0;
+            if (saldo < 0) divida += -saldo;
+        }
+    } catch (e) { console.warn('[CRED] saldo:', e); }
+    try {
+        if (typeof barComandas !== 'undefined' && typeof calcCobrarComanda === 'function') {
+            barComandas.filter(c => c.jogadorId === jogadorId && c.status === 'aberta')
+                .forEach(c => { divida += Number(calcCobrarComanda(c)) || 0; });
+        }
+    } catch (e) { console.warn('[CRED] comandas:', e); }
+    return Math.round(divida * 100) / 100;
 }
 
 function _credGetJogador(id) {
