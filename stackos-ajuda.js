@@ -21,7 +21,8 @@
         { id: 'floor', nome: 'Floor e TV',           ico: 'fa-tv' },
         { id: 'torneio', nome: 'Torneio por dentro', ico: 'fa-trophy' },
         { id: 'cash', nome: 'Cash Game', ico: 'fa-coins' },
-        { id: 'convites', nome: 'Convites', ico: 'fa-bullhorn' }
+        { id: 'convites', nome: 'Convites', ico: 'fa-bullhorn' },
+        { id: 'bar', nome: 'Bar e Restaurante', ico: 'fa-utensils' }
     ];
     const ROLE_TRILHA = { admin: 'dono', caixa: 'caixa', recepcao: 'caixa', dealer: 'floor' };
 
