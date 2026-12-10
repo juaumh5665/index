@@ -35689,9 +35689,12 @@ async function _cpRenderRelatorio() {
     // Usa o filtro de período global da página de relatórios
     const periodo = (typeof _reportPeriod !== 'undefined' && _reportPeriod) ? _reportPeriod : null;
     let de = null, ate = null;
-    if (periodo && periodo.de && periodo.ate) {
-        de = new Date(periodo.de + 'T00:00:00');
-        ate = new Date(periodo.ate + 'T23:59:59');
+    // _reportPeriod guarda de/ate em milissegundos (setReportPeriod); aceita também 'AAAA-MM-DD'
+    const _cpData = (v, fim) => typeof v === 'number' ? new Date(v) : new Date(v + (fim ? 'T23:59:59' : 'T00:00:00'));
+    if (periodo && periodo.tipo !== 'tudo' && periodo.de != null && periodo.ate != null) {
+        de = _cpData(periodo.de, false);
+        ate = _cpData(periodo.ate, true);
+        if (isNaN(de) || isNaN(ate)) { de = null; ate = null; }
     }
 
     const noPeriodo = c => {
@@ -58390,7 +58393,7 @@ function renderDashboard() {
     }
 
     // --- Cash Game ---
-    const cashAtivas = cashMesas.filter(m => m.status === 'ativa');
+    const cashAtivas = cashMesas.filter(m => m.status === 'ativa' || m.status === 'aberta'); // 'aberta' é o status atual; 'ativa' é o antigo
     const cashEl = document.getElementById('dash-cash-mesas');
     if (cashEl) cashEl.innerText = cashAtivas.length;
 
@@ -58547,7 +58550,7 @@ function renderDashAlertas() {
     }
 
     // Alerta: Mesa cash muito longa (mais de 8h)
-    cashMesas.filter(m => m.status === 'ativa').forEach(m => {
+    cashMesas.filter(m => m.status === 'ativa' || m.status === 'aberta').forEach(m => {
         const horas = (Date.now() - m.abertoEm) / 3600000;
         if (horas > 8) alertas.push({ tipo:'aviso', icone:'fa-clock', titulo:`Mesa "${m.nome}" aberta há ${horas.toFixed(1)}h`, desc:'Considere verificar se ainda está em uso', acao:() => showPage('cash'), acaoLabel:'Ver Mesa' });
     });
