@@ -19456,6 +19456,8 @@ function _printCenter(text, len) {
     return ' '.repeat(pad) + text;
 }
 function _printHeader() {
+    // Usa o cabeçalho configurável (Configurações → Torneios → Impressão térmica)
+    if (typeof _printHeaderCfg === 'function') return _printHeaderCfg();
     const c = config.clube || {};
     let h = '';
     if (c.nome) h += _printCenter(c.nome.toUpperCase(), 32) + '\n';
@@ -19493,25 +19495,26 @@ function _printHeaderCfg() {
 }
 function _printFooter() {
     const dt = new Date();
-    let f = _printLine('=', 32) + '\n';
+    const col = (typeof _printColWidth === 'function') ? _printColWidth() : 32;
+    let f = _printLine('=', col) + '\n';
     // Texto do rodapé do clube (Configurações → Integrações → Impressora de cupom)
     const _rod = String((config && config.integracoes && config.integracoes.printFooter) || '').trim();
     if (_rod) {
         _rod.split(/\r?\n/).forEach(par => {
             let linha = '';
             par.trim().split(/\s+/).filter(Boolean).forEach(p => {
-                while (p.length > 32) { if (linha) { f += _printCenter(linha, 32) + '\n'; linha = ''; } f += p.slice(0, 32) + '\n'; p = p.slice(32); }
+                while (p.length > col) { if (linha) { f += _printCenter(linha, col) + '\n'; linha = ''; } f += p.slice(0, col) + '\n'; p = p.slice(col); }
                 if (!p) return;
-                if ((linha ? linha.length + 1 : 0) + p.length > 32) { f += _printCenter(linha, 32) + '\n'; linha = p; }
+                if ((linha ? linha.length + 1 : 0) + p.length > col) { f += _printCenter(linha, col) + '\n'; linha = p; }
                 else linha = linha ? linha + ' ' + p : p;
             });
-            if (linha) f += _printCenter(linha, 32) + '\n';
+            if (linha) f += _printCenter(linha, col) + '\n';
         });
-        f += _printLine('-', 32) + '\n';
+        f += _printLine('-', col) + '\n';
     }
-    f += _printCenter('StackOS Sistema', 32) + '\n';
-    f += _printCenter(dt.toLocaleString('pt-BR'), 32) + '\n';
-    if (currentUser) f += _printCenter('Operador: ' + currentUser.nome, 32) + '\n';
+    f += _printCenter('StackOS Sistema', col) + '\n';
+    f += _printCenter(dt.toLocaleString('pt-BR'), col) + '\n';
+    if (currentUser) f += _printCenter('Operador: ' + currentUser.nome, col) + '\n';
     return f;
 }
 
@@ -29515,6 +29518,7 @@ function renderTabJogadoresTorneio() {
 // e imprime no formato compacto de 80mm com total final. Não modifica
 // nada do cálculo financeiro — só lê e formata.
 // =====================================================================
+function _tsMs(v) { if (typeof v === 'number') return v; const n = new Date(v).getTime(); return isNaN(n) ? 0 : n; }
 function _imprimirExtratoTorneioJogador(jogadorId) {
     const t = torneios[activeTorneioIdx];
     if (!t) return showToast('⚠️ Torneio não encontrado');
@@ -29526,9 +29530,17 @@ function _imprimirExtratoTorneioJogador(jogadorId) {
     }
 
     // Filtra transações do jogador VINCULADAS a este torneio (refId === t.id)
-    const txs = transacoes
-        .filter(tx => String(tx.jogadorId) === String(jogadorId) && String(tx.refId) === String(t.id))
-        .sort((a, b) => (a.ts || 0) - (b.ts || 0));
+    const _txsTorneio = transacoes
+        .filter(tx => String(tx.jogadorId) === String(jogadorId) && String(tx.refId) === String(t.id));
+    // "Pagamento no ato" é gravado sem refId, no mesmo clique da compra.
+    // Inclui os pagamentos no ato deste jogador feitos até 15s de uma compra deste torneio (só para o impresso).
+    const _tsCompras = _txsTorneio.map(tx => _tsMs(tx.ts)).filter(Boolean);
+    const _pagNoAto = transacoes.filter(tx =>
+        String(tx.jogadorId) === String(jogadorId) && !tx.refId && tx.tipo === 'pagamento' &&
+        String(tx.descricao || '').startsWith('Pagamento no ato') &&
+        _tsCompras.some(c => Math.abs(_tsMs(tx.ts) - c) <= 15000));
+    const txs = _txsTorneio.concat(_pagNoAto)
+        .sort((a, b) => _tsMs(a.ts) - _tsMs(b.ts));
 
     if (txs.length === 0) {
         return showToast('ℹ️ Nenhum lançamento deste jogador no torneio atual');
@@ -29563,7 +29575,7 @@ function _imprimirExtratoTorneioJogador(jogadorId) {
     txs.forEach(tx => {
         const data = new Date(tx.ts || 0);
         const horaStr = data.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-        const desc = (tx.descricao || tx.tipo || '—').split(' · ')[0]; // pega só o primeiro pedaço
+        const desc = String(tx.descricao || '').startsWith('Pagamento no ato') ? 'Pagamento' : (tx.descricao || tx.tipo || '—').split(' · ')[0]; // pega só o primeiro pedaço
         txt += fmtLinha(`${horaStr} ${desc}`, tx.valor) + '\n';
     });
 
