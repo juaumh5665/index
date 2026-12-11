@@ -48,7 +48,7 @@ h1{margin:0;font-size:clamp(20px,4vw,26px);font-weight:800;color:#fff;letter-spa
 </div>
 <script>
 (function () {
-  var URL_SB = 'https://jvvgdkjohfomuafsafsx.supabase.co', KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp2dmdka2pvaGZvbXVhZnNhZnN4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDcxNjE5MjMsImV4cCI6MjA2MjczNzkyM30.IUBpRzlSf99fwVK20fk2gKn5RkAIYwgmDPfWuPXFLcA';
+  var URL_SB = 'https://jvvgdkjohfomuafsafsx.supabase.co', KEY = 'sb_publishable_W8TlRO__dGOD539G6-9oFQ_aavbH2MA';
   var TRILHAS = { dono: 'Dono e administração', caixa: 'Caixa e operação', floor: 'Floor e TV', torneio: 'Torneio por dentro', cash: 'Cash Game', convites: 'Convites', bar: 'Bar e Restaurante' };
   var el = document.getElementById('conteudo');
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -58,9 +58,9 @@ h1{margin:0;font-size:clamp(20px,4vw,26px);font-weight:800;color:#fff;letter-spa
   var ini = Math.max(0, parseInt(new URLSearchParams(location.search).get('t') || '0', 10) || 0);
   function erro() { el.innerHTML = '<div class="msg"><b>Vídeo não encontrado</b>Confira o link ou peça um novo a quem enviou.</div>'; }
   if (!num) return erro();
-  fetch(URL_SB + '/rest/v1/rpc/ajuda_video_publico', { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_num: num }) })
-    .then(function (r) { return r.ok ? r.json() : null; })
-    .then(function (v) {
+  var pronto = window.__VIDEO !== undefined ? Promise.resolve(window.__VIDEO) : fetch(URL_SB + '/rest/v1/rpc/ajuda_video_publico', { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_num: num }) })
+    .then(function (r) { return r.ok ? r.json() : null; });
+  pronto.then(function (v) {
       if (!v || !/^\/ajuda-videos\/[A-Za-z0-9._-]+\.mp4$/.test(v.video_url || '')) return erro();
       document.title = v.titulo + ' · StackOS';
       var caps = Array.isArray(v.capitulos) ? v.capitulos : [];
