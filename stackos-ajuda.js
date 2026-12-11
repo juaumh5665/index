@@ -28,7 +28,7 @@
 
     const S = {
         videos: [], vistos: new Set(), carregado: false, carregando: null,
-        aba: null, admin: false, busca: '', timer: null, aberto: null
+        aba: null, admin: false, busca: '', timer: null, aberto: null, contagem: null, soFaltam: false
     };
 
     // ---------------- utilitários ----------------
@@ -53,6 +53,21 @@
     const linkPublico = (v, t) => { const n = numVideo(v); return n ? `${baseSite()}/v/${n}${t > 0 ? '?t=' + Math.floor(t) : ''}` : null; };
     const fmtT = (s) => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
     const lsGet = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
+    const uKey = () => { const u = usuario(); return u ? String(u.id || u.email || 'u') : 'anon'; };
+    const vttDe = (v) => arqOk(v.video_url) && v.video_url.startsWith('/ajuda-videos/') ? v.video_url.replace(/\.mp4$/i, '.vtt') : '';
+    // Onde a pessoa parou em cada vídeo (neste aparelho)
+    const posTodas = () => { try { return JSON.parse(lsGet('aj_pos_' + uKey()) || '{}') || {}; } catch (_) { return {}; } };
+    const posDe = (id) => { const p = posTodas()[id]; return p && p.t > 5 ? p : null; };
+    function posSalvar(id, t, d) {
+        const all = posTodas();
+        if (t == null) delete all[id]; else all[id] = { t: Math.floor(t), d: Math.floor(d || 0), ts: Date.now() };
+        const ids = Object.keys(all).sort((a, b) => all[b].ts - all[a].ts).slice(0, 40);
+        const out = {}; ids.forEach(k => out[k] = all[k]);
+        try { localStorage.setItem('aj_pos_' + uKey(), JSON.stringify(out)); } catch (_) {}
+    }
+    // "Novo": publicado depois da primeira visita desta pessoa à Central, há no máximo 14 dias, e ainda não assistido
+    const primeiraVisita = () => { const k = 'aj_visita_' + uKey(); let v = parseInt(lsGet(k) || '', 10); if (!v) { v = Date.now(); try { localStorage.setItem(k, String(v)); } catch (_) {} } return v; };
+    const ehNovo = (v) => { const c = Date.parse(v.criado_em || ''); return !!c && c > primeiraVisita() && Date.now() - c < 14 * 864e5 && !S.vistos.has(v.id); };
     const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} };
 
     function ytId(txt) {
@@ -216,6 +231,8 @@
         const tt = document.getElementById('page-title'); if (tt) tt.innerText = 'Central de Ajuda';
         pg.style.display = 'block'; pg.classList.add('fade-in');
         if (!S.aba) S.aba = trilhaPadrao();
+        S.soFaltam = lsGet('aj_so_faltam') === '1';
+        primeiraVisita();
         if (!S.carregado) { pg.innerHTML = '<div style="padding:3rem;text-align:center;color:#71717a;font-size:.9rem;"><i class="fa-solid fa-spinner fa-spin"></i> Carregando vídeos…</div>'; }
         await carregar(true);
         render();
@@ -224,15 +241,19 @@
     // ---------------- render da página ----------------
     function cardVideo(v, idx, proximoId) {
         const visto = S.vistos.has(v.id);
+        const pAnd = !visto ? posDe(v.id) : null;
+        const novo = v.ativo && ehNovo(v);
         const tag = !v.ativo ? '<span style="color:#f87171">Desativado</span>'
             : visto ? '<span style="color:#22c55e"><i class="fa-solid fa-check"></i> Assistido</span>'
+            : pAnd ? `<span style="color:#f59e0b">Em andamento · parou em ${fmtT(pAnd.t)}</span>`
             : (v.id === proximoId ? '<span style="color:#f59e0b">Próximo da trilha</span>' : '');
         const semVideo = !temVideo(v);
         const podeCompart = !semVideo && v.ativo && numVideo(v);
         return `<div style="position:relative;min-width:0;">${podeCompart ? `<div style="position:absolute;z-index:2;left:0;top:0;width:100%;aspect-ratio:16/9;pointer-events:none;"><button type="button" onclick="CentralAjuda.compartilhar('${v.id}',this)" title="Compartilhar este vídeo" aria-label="Compartilhar ${esc(v.titulo)}" class="aj-share" style="pointer-events:auto;position:absolute;right:.55rem;bottom:.55rem;cursor:pointer;width:40px;height:40px;border-radius:.55rem;border:1px solid #3f3f46;background:rgba(10,10,11,.88);color:#e4e4e7;display:flex;align-items:center;justify-content:center;font-size:.9rem;"><i class="fa-solid fa-share-nodes"></i></button></div>` : ''}<button type="button" onclick="CentralAjuda.play('${v.id}')" style="all:unset;cursor:pointer;display:flex;flex-direction:column;gap:.6rem;min-width:0;width:100%;${v.ativo ? '' : 'opacity:.55;'}">
             <div style="position:relative;aspect-ratio:16/9;border-radius:.75rem;background:#141417;border:1px solid #27272a;overflow:hidden;">
                 ${semVideo ? '' : `<img src="${esc(capa(v))}" alt="" loading="lazy" onerror="this.remove()" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.55;">`}
-                <div style="position:absolute;left:.8rem;top:.7rem;font-family:var(--font-mono);font-size:.72rem;font-weight:700;color:#a1a1aa;">${String(idx + 1).padStart(2, '0')}</div>
+                <div style="position:absolute;left:.8rem;top:.7rem;display:flex;align-items:center;gap:.45rem;"><span style="font-family:var(--font-mono);font-size:.72rem;font-weight:700;color:#a1a1aa;">${String(idx + 1).padStart(2, '0')}</span>${novo ? '<span style="background:#a855f7;color:#fff;font-size:.62rem;font-weight:800;letter-spacing:.04em;padding:.12rem .45rem;border-radius:.3rem;">NOVO</span>' : ''}</div>
+                ${pAnd && pAnd.d ? `<div style="position:absolute;left:0;bottom:0;height:4px;width:${Math.min(100, Math.round(pAnd.t / pAnd.d * 100))}%;background:#f59e0b;"></div>` : ''}
                 <div style="position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:999px;background:${visto ? '#27272a' : '#f59e0b'};display:flex;align-items:center;justify-content:center;color:${visto ? '#e4e4e7' : '#0a0a0b'};font-size:1rem;"><i class="fa-solid ${semVideo ? 'fa-clock' : 'fa-play'}" style="margin-left:${semVideo ? 0 : 3}px"></i></div>
                 ${v.duracao ? `<div style="position:absolute;right:.6rem;top:.6rem;background:rgba(10,10,11,.85);color:#e4e4e7;font-family:var(--font-mono);font-size:.7rem;font-weight:700;padding:.15rem .45rem;border-radius:.35rem;">${esc(v.duracao)}</div>` : ''}
                 ${visto ? '<div style="position:absolute;left:0;right:0;bottom:0;height:4px;background:#22c55e;"></div>' : ''}
@@ -275,6 +296,30 @@
         </section>`;
     }
 
+    function blocoContinuar() {
+        const all = posTodas();
+        const ids = Object.keys(all).sort((a, b) => all[b].ts - all[a].ts);
+        const id = ids.find(k => { const v = S.videos.find(x => x.id === k); const p = all[k]; return v && v.ativo && temVideo(v) && !S.vistos.has(k) && p.t > 5 && (!p.d || p.t < p.d - 5); });
+        if (!id) return '';
+        const v = S.videos.find(x => x.id === id), p = all[id];
+        const pct = p.d ? Math.min(100, Math.round(p.t / p.d * 100)) : 0;
+        return `<section style="display:flex;flex-wrap:wrap;align-items:center;gap:.9rem;background:#111113;border:1px solid #f59e0b55;border-radius:.9rem;padding:.7rem .9rem;">
+            <button type="button" onclick="CentralAjuda.play('${v.id}')" aria-label="Continuar ${esc(v.titulo)}" style="all:unset;cursor:pointer;flex:none;position:relative;width:120px;aspect-ratio:16/9;border-radius:.5rem;overflow:hidden;background:#18181b;">
+                <img src="${esc(capa(v))}" alt="" onerror="this.remove()" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.6;">
+                <span style="position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:999px;background:#f59e0b;color:#0a0a0b;display:flex;align-items:center;justify-content:center;font-size:.7rem;"><i class="fa-solid fa-play"></i></span>
+                <span style="position:absolute;left:0;bottom:0;height:3px;width:${pct}%;background:#f59e0b;"></span>
+            </button>
+            <div style="flex:1 1 200px;min-width:0;display:flex;flex-direction:column;gap:.15rem;">
+                <div style="font-size:.72rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#71717a;">Continuar de onde parou</div>
+                <div style="font-size:.95rem;font-weight:800;color:#fff;">${esc(v.titulo)}</div>
+            </div>
+            <div style="display:flex;gap:.5rem;align-items:center;">
+                <button type="button" onclick="CentralAjuda.esquecer('${v.id}')" style="cursor:pointer;min-height:40px;padding:0 .8rem;border-radius:.55rem;border:1px solid #3f3f46;background:transparent;color:#a1a1aa;font:700 .78rem Manrope,sans-serif;">Dispensar</button>
+                <button type="button" onclick="CentralAjuda.play('${v.id}')" style="cursor:pointer;min-height:40px;padding:0 1rem;border-radius:.55rem;border:0;background:#f59e0b;color:#0a0a0b;font:800 .82rem Manrope,sans-serif;"><i class="fa-solid fa-play"></i> Continuar em ${fmtT(p.t)}</button>
+            </div>
+        </section>`;
+    }
+
     function garantirCss() {
         if (document.getElementById('aj-css')) return;
         const st = document.createElement('style');
@@ -297,19 +342,28 @@
         if (S.admin && superAdmin()) { renderAdmin(pg); return; }
         const busca = S.busca.trim().toLowerCase();
         let lista, cabecalhoLista = '';
+        const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const qn = norm(busca);
+        let trechos = [];
         if (busca) {
-            lista = S.videos.filter(v => (v.ativo || superAdmin()) && (`${v.titulo} ${v.descricao || ''}`.toLowerCase().includes(busca)));
-            cabecalhoLista = `<div style="font-size:.85rem;color:#a1a1aa;">${lista.length} resultado(s) para “${esc(S.busca)}”</div>`;
+            lista = S.videos.filter(v => (v.ativo || superAdmin()) && norm(`${v.titulo} ${v.descricao || ''}`).includes(qn));
+            S.videos.filter(v => v.ativo && temVideo(v)).forEach(v => (Array.isArray(v.capitulos) ? v.capitulos : []).forEach(cp => {
+                if (segundos(cp.t) > 0 && norm(cp.txt).includes(qn)) trechos.push({ v, cp });
+            }));
+            trechos = trechos.slice(0, 30);
+            cabecalhoLista = `<div style="font-size:.85rem;color:#a1a1aa;">${lista.length} vídeo(s) e ${trechos.length} trecho(s) para “${esc(S.busca)}”</div>`;
         } else {
             lista = daTrilha(S.aba);
+            if (S.soFaltam) lista = lista.filter(v => !S.vistos.has(v.id));
         }
         const proximo = lista.find(v => v.ativo && temVideo(v) && !S.vistos.has(v.id));
         const abas = TRILHAS.map(t => {
             const on = t.id === S.aba && !busca;
-            const n = daTrilha(t.id).length;
+            const tv = daTrilha(t.id).filter(v => v.ativo && temVideo(v));
+            const n = tv.length, vistos = tv.filter(v => S.vistos.has(v.id)).length, ok = n && vistos === n;
             return `<button type="button" role="tab" aria-selected="${on}" onclick="CentralAjuda.aba('${t.id}')" style="cursor:pointer;display:flex;align-items:center;gap:.6rem;text-align:left;font:700 .85rem Manrope,sans-serif;padding:.55rem .8rem;min-height:44px;border-radius:.6rem;border:1px solid ${on ? '#f59e0b' : '#27272a'};background:${on ? '#1c1a12' : '#111113'};color:${on ? '#fff' : '#d4d4d8'};">
                 <i class="fa-solid ${t.ico}" style="width:16px;color:${on ? '#f59e0b' : '#71717a'};"></i><span style="flex:1;min-width:0;">${t.nome}</span>
-                <span style="font-family:var(--font-mono);font-size:.72rem;color:${on ? '#f59e0b' : '#71717a'};">${n}</span></button>`;
+                <span style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:none;"><span style="font-family:var(--font-mono);font-size:.7rem;color:${ok ? '#22c55e' : on ? '#f59e0b' : '#71717a'};">${ok ? '<i class="fa-solid fa-check"></i> ' : ''}${vistos}/${n}</span><span style="width:44px;height:3px;background:#27272a;border-radius:9px;overflow:hidden;"><span style="display:block;height:100%;width:${n ? Math.round(vistos / n * 100) : 0}%;background:${ok ? '#22c55e' : '#f59e0b'};"></span></span></span></button>`;
         }).join('');
         const vazio = !S.videos.length;
         const c = clube();
@@ -341,13 +395,26 @@
                     <div style="font-size:1rem;font-weight:800;color:#fff;">Os vídeos estão sendo preparados</div>
                     <div style="font-size:.82rem;color:#a1a1aa;max-width:420px;">Em breve você encontra aqui o passo a passo de cada rotina do sistema.</div>
                 </div>` : `
+            ${busca ? '' : blocoContinuar()}
             ${busca ? '' : blocoPassos()}
             <section class="aj-corpo">
-                ${busca ? '' : `<nav class="aj-trilhas" role="tablist" aria-label="Trilhas">${abas}</nav>`}
+                ${busca ? '' : `<nav class="aj-trilhas" aria-label="Trilhas">
+                    <label style="display:flex;align-items:center;gap:.55rem;min-height:40px;padding:0 .3rem;font-size:.8rem;color:#d4d4d8;cursor:pointer;"><input type="checkbox" ${S.soFaltam ? 'checked' : ''} onchange="CentralAjuda.soFaltam(this.checked)" style="width:18px;height:18px;accent-color:#f59e0b;"> Só os que faltam</label>
+                    <div role="tablist" style="display:contents;">${abas}</div>
+                    <button type="button" onclick="CentralAjuda.compartilharTrilha('${S.aba}',this)" style="cursor:pointer;margin-top:.35rem;display:flex;align-items:center;justify-content:center;gap:.5rem;min-height:40px;border-radius:.6rem;border:1px dashed #3f3f46;background:transparent;color:#d4d4d8;font:700 .78rem Manrope,sans-serif;"><i class="fa-solid fa-share-nodes"></i> Compartilhar a trilha</button>
+                </nav>`}
                 <div style="display:flex;flex-direction:column;gap:1rem;min-width:0;${busca ? 'grid-column:1/-1;' : ''}">
                     ${busca ? cabecalhoLista : (() => { const t = TRILHAS.find(x => x.id === S.aba); return t ? `<div style="display:flex;align-items:baseline;gap:.6rem;"><div style="font-size:1.1rem;font-weight:800;color:#fff;">${t.nome}</div><div style="font-size:.8rem;color:#71717a;">${lista.length} vídeo(s)</div></div>` : ''; })()}
-                    ${lista.length ? `<div class="aj-grade">${lista.map((v, i) => cardVideo(v, i, proximo && proximo.id)).join('')}</div>`
-                        : `<div style="padding:2rem;text-align:center;color:#71717a;font-size:.85rem;">${busca ? 'Nenhum vídeo encontrado.' : 'Ainda não há vídeos nesta trilha.'}</div>`}
+                    ${lista.length ? `<div class="aj-grade">${lista.map((v, i) => cardVideo(v, busca ? i : daTrilha(v.trilha).indexOf(v), proximo && proximo.id)).join('')}</div>`
+                        : (busca && trechos.length ? '' : `<div style="padding:2rem;text-align:center;color:#71717a;font-size:.85rem;">${busca ? 'Nenhum vídeo encontrado.' : S.soFaltam ? 'Você já assistiu todos os vídeos desta trilha.' : 'Ainda não há vídeos nesta trilha.'}</div>`)}
+                    ${busca && trechos.length ? `<div style="display:flex;flex-direction:column;gap:.5rem;margin-top:.5rem;">
+                        <div style="font-size:.95rem;font-weight:800;color:#fff;">Dentro dos vídeos</div>
+                        <div style="display:flex;flex-direction:column;border:1px solid #27272a;border-radius:.75rem;overflow:hidden;">
+                        ${trechos.map(({ v, cp }) => `<button type="button" onclick="CentralAjuda.play('${v.id}',${segundos(cp.t)})" style="all:unset;cursor:pointer;box-sizing:border-box;display:flex;align-items:center;gap:.8rem;min-height:48px;padding:.6rem .9rem;border-bottom:1px solid #1e1e23;background:#111113;">
+                            <span style="flex:none;font-family:var(--font-mono);font-size:.78rem;font-weight:700;color:#f59e0b;width:42px;">${esc(cp.t)}</span>
+                            <span style="min-width:0;display:flex;flex-direction:column;gap:1px;"><span style="font-size:.85rem;font-weight:700;color:#fff;">${esc(cp.txt)}</span><span style="font-size:.75rem;color:#71717a;">em ${esc(v.titulo)}</span></span>
+                            <i class="fa-solid fa-play" style="margin-left:auto;color:#71717a;font-size:.75rem;"></i></button>`).join('')}
+                        </div></div>` : ''}
                 </div>
             </section>`}
             ${typeof window.abrirCentralAjuda === 'function' ? `<div style="display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;justify-content:space-between;background:#111113;border:1px solid #27272a;border-radius:.9rem;padding:1rem 1.3rem;">
@@ -368,8 +435,9 @@
     // ---------------- player ----------------
     function fecharPlayer() {
         if (S.timer) { clearTimeout(S.timer); S.timer = null; }
+        try { const ve = document.getElementById('ajuda-video'); if (ve && S.aberto && ve.currentTime > 5 && !(ve.duration && ve.currentTime > ve.duration - 5)) posSalvar(S.aberto, ve.currentTime, ve.duration); } catch (_) {}
         S.aberto = null;
-        fecharCompart();
+        fecharCompart(); cancelarProximo();
         const m = document.getElementById('ajuda-player'); if (m) m.remove();
         document.removeEventListener('keydown', escFecha);
         if (document.getElementById('page-ajuda')?.style.display !== 'none') render();
@@ -384,8 +452,10 @@
         const pos = lista.findIndex(x => x.id === v.id);
         const prox = lista.slice(pos + 1).find(x => temVideo(x) && x.ativo);
         const caps = Array.isArray(v.capitulos) ? v.capitulos : [];
-        const start = Math.max(0, parseInt(inicio, 10) || 0);
         const usaYt = ytOk(v.youtube_id);
+        const salvo = (!usaYt && inicio == null && !S.vistos.has(v.id)) ? posDe(v.id) : null;
+        const retomar = salvo && (!salvo.d || salvo.t < salvo.d - 5) ? salvo.t : 0;
+        const start = Math.max(0, parseInt(inicio, 10) || 0) || retomar;
         const src = usaYt ? `https://www.youtube-nocookie.com/embed/${v.youtube_id}?rel=0&modestbranding=1&playsinline=1${start ? `&start=${start}&autoplay=1` : ''}` : v.video_url;
         // Mesmo vídeo já aberto no player próprio: só pula para o capítulo, sem recarregar
         const vidAberto = document.getElementById('ajuda-video');
@@ -409,8 +479,15 @@
             <div style="flex:999 1 520px;min-width:0;display:flex;flex-direction:column;">
                 <div style="position:relative;width:100%;aspect-ratio:16/9;background:#000;">
                     ${usaYt ? `<iframe src="${src}" title="${esc(v.titulo)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" style="position:absolute;inset:0;width:100%;height:100%;border:0;"></iframe>`
-                    : `<video id="ajuda-video" src="${esc(src)}" poster="${esc(capa(v))}" controls autoplay playsinline preload="metadata" title="${esc(v.titulo)}" style="position:absolute;inset:0;width:100%;height:100%;background:#000;"></video>`}
+                    : `<video id="ajuda-video" src="${esc(src)}" poster="${esc(capa(v))}" controls autoplay playsinline preload="metadata" title="${esc(v.titulo)}" style="position:absolute;inset:0;width:100%;height:100%;background:#000;">${vttDe(v) ? `<track kind="subtitles" srclang="pt-BR" label="Português" src="${esc(vttDe(v))}">` : ''}</video>`}
+                    <div id="aj-prox" style="display:none;position:absolute;right:1rem;bottom:4.2rem;width:min(300px,80%);background:rgba(17,17,19,.96);border:1px solid #3f3f46;border-radius:.75rem;padding:.8rem;flex-direction:column;gap:.5rem;"></div>
                 </div>
+                ${usaYt ? '' : `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;padding:.55rem 1.4rem;border-bottom:1px solid #1e1e23;">
+                    ${vttDe(v) ? `<button type="button" id="aj-cc" onclick="CentralAjuda.legenda()" aria-pressed="false" title="Legendas" style="cursor:pointer;min-height:34px;padding:0 .7rem;border-radius:.45rem;border:1px solid #3f3f46;background:transparent;color:#a1a1aa;font:800 .75rem Manrope,sans-serif;"><i class="fa-regular fa-closed-captioning"></i> Legenda</button>` : ''}
+                    <span style="display:inline-flex;align-items:center;gap:.25rem;margin-left:.3rem;"><span style="font-size:.72rem;color:#71717a;margin-right:.2rem;">Velocidade</span>
+                        ${[1, 1.25, 1.5].map(x => `<button type="button" data-vel="${x}" onclick="CentralAjuda.velocidade(${x})" aria-pressed="${x === 1}" style="cursor:pointer;min-height:34px;min-width:46px;padding:0 .5rem;border-radius:.45rem;border:1px solid ${x === 1 ? '#f59e0b' : '#3f3f46'};background:${x === 1 ? '#1c1a12' : 'transparent'};color:${x === 1 ? '#f59e0b' : '#a1a1aa'};font:800 .75rem var(--font-mono),monospace;">${String(x).replace('.', ',')}x</button>`).join('')}</span>
+                    ${retomar ? `<span id="aj-retomou" style="margin-left:auto;font-size:.75rem;color:#a1a1aa;">Continuando de ${fmtT(retomar)} · <a href="javascript:void(0)" onclick="CentralAjuda.recomecar()" style="color:#f59e0b;">Recomeçar</a></span>` : ''}
+                </div>`}
                 <div style="padding:1.1rem 1.4rem;display:flex;flex-direction:column;gap:.4rem;">
                     <div style="font-size:.7rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#f59e0b;">${esc(tri ? tri.nome : '')} · ${pos + 1} de ${lista.length}</div>
                     <div style="display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;justify-content:space-between;">
@@ -441,6 +518,24 @@
             </aside>
         </div>`;
         S.aberto = v.id;
+        const ve = document.getElementById('ajuda-video');
+        if (ve) {
+            if (start) ve.addEventListener('loadedmetadata', () => { try { ve.currentTime = start; } catch (_) {} }, { once: true });
+            try { [...ve.textTracks].forEach(t => t.mode = 'disabled'); } catch (_) {}
+            let ult = 0;
+            ve.addEventListener('timeupdate', () => {
+                if (S.aberto !== v.id) return;
+                const agora = Date.now(); if (agora - ult < 2500) return; ult = agora;
+                if (ve.currentTime > 5 && !(ve.duration && ve.currentTime > ve.duration - 5)) posSalvar(v.id, ve.currentTime, ve.duration);
+            });
+            ve.addEventListener('ended', () => {
+                if (S.aberto !== v.id) return;
+                posSalvar(v.id, null);
+                marcarVisto(v.id, true);
+                const cb = document.getElementById('ajuda-visto'); if (cb) cb.checked = true;
+                if (prox) contagemProximo(v.id, prox);
+            });
+        }
         // Marca como assistido sozinho depois de ~60% da duração com o vídeo aberto
         if (S.timer) clearTimeout(S.timer);
         if (!visto) {
@@ -454,6 +549,43 @@
         }
     }
 
+    function contagemProximo(atualId, prox) {
+        const box = document.getElementById('aj-prox'); if (!box) return;
+        let n = 5;
+        const desenhar = () => {
+            box.innerHTML = `<div style="font-size:.72rem;color:#a1a1aa;">Próximo vídeo em <b style="color:#f59e0b;">${n}</b> s</div>
+                <div style="font-size:.9rem;font-weight:800;color:#fff;">${esc(prox.titulo)}</div>
+                <div style="display:flex;gap:.45rem;">
+                    <button type="button" onclick="CentralAjuda.proximo('${atualId}','${prox.id}')" style="cursor:pointer;flex:1;min-height:38px;border-radius:.5rem;border:0;background:#f59e0b;color:#0a0a0b;font:800 .78rem Manrope,sans-serif;"><i class="fa-solid fa-play"></i> Assistir agora</button>
+                    <button type="button" onclick="CentralAjuda.cancelarProximo()" style="cursor:pointer;min-height:38px;padding:0 .8rem;border-radius:.5rem;border:1px solid #3f3f46;background:transparent;color:#d4d4d8;font:700 .78rem Manrope,sans-serif;">Cancelar</button>
+                </div>`;
+        };
+        box.style.display = 'flex'; desenhar();
+        if (S.contagem) clearInterval(S.contagem);
+        S.contagem = setInterval(() => {
+            if (S.aberto !== atualId || !document.getElementById('aj-prox')) { clearInterval(S.contagem); S.contagem = null; return; }
+            n -= 1;
+            if (n <= 0) { clearInterval(S.contagem); S.contagem = null; play(prox.id); return; }
+            desenhar();
+        }, 1000);
+    }
+    function cancelarProximo() {
+        if (S.contagem) { clearInterval(S.contagem); S.contagem = null; }
+        const box = document.getElementById('aj-prox'); if (box) box.style.display = 'none';
+    }
+    function legenda() {
+        const ve = document.getElementById('ajuda-video'); const b = document.getElementById('aj-cc');
+        if (!ve || !ve.textTracks || !ve.textTracks.length) return;
+        const t = ve.textTracks[0]; const on = t.mode !== 'showing';
+        t.mode = on ? 'showing' : 'disabled';
+        if (b) { b.setAttribute('aria-pressed', String(on)); b.style.borderColor = on ? '#f59e0b' : '#3f3f46'; b.style.background = on ? '#1c1a12' : 'transparent'; b.style.color = on ? '#f59e0b' : '#a1a1aa'; }
+    }
+    function velocidade(x) {
+        const ve = document.getElementById('ajuda-video'); if (!ve) return;
+        ve.playbackRate = x;
+        document.querySelectorAll('#ajuda-player [data-vel]').forEach(b => { const on = Number(b.dataset.vel) === x; b.setAttribute('aria-pressed', String(on)); b.style.borderColor = on ? '#f59e0b' : '#3f3f46'; b.style.background = on ? '#1c1a12' : 'transparent'; b.style.color = on ? '#f59e0b' : '#a1a1aa'; });
+    }
+
     // ---------------- compartilhar ----------------
     function fecharCompart() {
         const p = document.getElementById('aj-compart'); if (p) p.remove();
@@ -464,33 +596,43 @@
     function escCompart(e) { if (e.key === 'Escape') { e.stopPropagation(); fecharCompart(); } }
     function compartilhar(id, ancora) {
         const v = S.videos.find(x => x.id === id); if (!v) return;
-        fecharCompart();
         const vid = document.getElementById('ajuda-video');
         const tAtual = (vid && S.aberto === v.id && vid.currentTime > 3) ? vid.currentTime : 0;
-        const montar = (comT) => {
+        popCompart(ancora, 'Compartilhar este vídeo', tAtual, (comT) => {
             const link = linkPublico(v, comT ? tAtual : 0);
-            const texto = `🎬 ${v.titulo}${v.duracao ? ' (' + v.duracao + ')' : ''}\n${link}`;
-            return { link, wa: 'https://wa.me/?text=' + encodeURIComponent(texto) };
-        };
+            return { link, texto: `🎬 ${v.titulo}${v.duracao ? ' (' + v.duracao + ')' : ''}\n${link}` };
+        });
+    }
+    function compartilharTrilha(trilha, ancora) {
+        const t = TRILHAS.find(x => x.id === trilha); if (!t) return;
+        const n = daTrilha(trilha).filter(v => v.ativo && numVideo(v)).length;
+        if (!n) { toast('Esta trilha ainda não tem vídeos para compartilhar'); return; }
+        popCompart(ancora, `Compartilhar a trilha “${t.nome}”`, 0, () => {
+            const link = `${baseSite()}/t/${trilha}`;
+            return { link, texto: `🎬 ${t.nome} · ${n} vídeos do StackOS em sequência\n${link}` };
+        });
+    }
+    function popCompart(ancora, titulo, tAtual, montarBase) {
+        fecharCompart();
+        const montar = (comT) => { const r = montarBase(comT); return { link: r.link, wa: 'https://wa.me/?text=' + encodeURIComponent(r.texto) }; };
         const ini = montar(false);
         if (!ini.link) { toast('Este vídeo ainda não pode ser compartilhado'); return; }
         const p = document.createElement('div');
         p.id = 'aj-compart';
         p.setAttribute('role', 'dialog');
-        p.setAttribute('aria-label', 'Compartilhar vídeo');
+        p.setAttribute('aria-label', titulo);
         p.style.cssText = 'position:fixed;z-index:10050;width:300px;max-width:calc(100vw - 24px);background:#18181b;border:1px solid #3f3f46;border-radius:.8rem;box-shadow:0 12px 40px rgba(0,0,0,.55);padding:.9rem;display:flex;flex-direction:column;gap:.55rem;font-family:Manrope,sans-serif;';
         const bt = 'cursor:pointer;display:flex;align-items:center;gap:.6rem;min-height:44px;padding:0 .8rem;border-radius:.55rem;font:700 .85rem Manrope,sans-serif;text-decoration:none;';
-        p.innerHTML = `<div style="font-size:.85rem;font-weight:800;color:#fff;">Compartilhar este vídeo</div>
+        p.innerHTML = `<div style="font-size:.85rem;font-weight:800;color:#fff;">${esc(titulo)}</div>
             <div style="font-size:.75rem;color:#a1a1aa;line-height:1.4;">Quem receber assiste no celular, sem precisar de login.</div>
             <a id="aj-c-wa" href="${esc(ini.wa)}" target="_blank" rel="noopener" style="${bt}background:#16a34a;color:#fff;border:1px solid #16a34a;"><i class="fa-brands fa-whatsapp" style="font-size:1.1rem;"></i> Enviar no WhatsApp</a>
             <button type="button" id="aj-c-copiar" style="${bt}background:transparent;color:#e4e4e7;border:1px solid #3f3f46;"><i class="fa-regular fa-copy"></i> Copiar link</button>
             ${tAtual ? `<label style="display:flex;align-items:center;gap:.55rem;min-height:36px;font-size:.8rem;color:#d4d4d8;cursor:pointer;"><input id="aj-c-t" type="checkbox" style="width:18px;height:18px;accent-color:#f59e0b;"> Começar em ${fmtT(tAtual)}</label>` : ''}
             <div id="aj-c-link" style="font-family:var(--font-mono);font-size:.72rem;color:#71717a;word-break:break-all;user-select:all;">${esc(ini.link)}</div>`;
         document.body.appendChild(p);
-        // posição: abaixo da âncora (ou acima, se faltar espaço)
         const r = ancora && ancora.getBoundingClientRect ? ancora.getBoundingClientRect() : { left: innerWidth / 2 - 150, right: innerWidth / 2 + 150, top: innerHeight / 2, bottom: innerHeight / 2 };
         const h = p.offsetHeight, w = p.offsetWidth;
-        let left = Math.min(Math.max(12, r.right - w), innerWidth - w - 12);
+        const left = Math.min(Math.max(12, r.right - w), innerWidth - w - 12);
         let top = r.bottom + 8; if (top + h > innerHeight - 12) top = Math.max(12, r.top - h - 8);
         p.style.left = left + 'px'; p.style.top = top + 'px';
         let atual = ini;
@@ -673,7 +815,11 @@
     }, 1500);
 
     window.CentralAjuda = {
-        abrir, play, fechar: fecharPlayer, editar, salvar, excluir, ligar, compartilhar,
+        abrir, play, fechar: fecharPlayer, editar, salvar, excluir, ligar, compartilhar, compartilharTrilha,
+        legenda, velocidade, cancelarProximo,
+        recomecar: () => { const ve = document.getElementById('ajuda-video'); if (ve) { ve.currentTime = 0; ve.play().catch(() => {}); } if (S.aberto) posSalvar(S.aberto, null); const r = document.getElementById('aj-retomou'); if (r) r.remove(); },
+        esquecer: (id) => { posSalvar(id, null); render(); },
+        soFaltam: (on) => { S.soFaltam = !!on; lsSet('aj_so_faltam', on ? '1' : '0'); render(); },
         passos: (fechar) => { lsSet('aj_passos_fechado', fechar ? '1' : '0'); render(); },
         aba: (t) => { if (TRILHAS.some(x => x.id === t)) { S.aba = t; S.busca = ''; render(); } },
         buscar: (q) => { S.busca = String(q || '').slice(0, 80); S._focoBusca = true; render(); },
