@@ -19494,6 +19494,21 @@ function _printHeaderCfg() {
 function _printFooter() {
     const dt = new Date();
     let f = _printLine('=', 32) + '\n';
+    // Texto do rodapé do clube (Configurações → Integrações → Impressora de cupom)
+    const _rod = String((config && config.integracoes && config.integracoes.printFooter) || '').trim();
+    if (_rod) {
+        _rod.split(/\r?\n/).forEach(par => {
+            let linha = '';
+            par.trim().split(/\s+/).filter(Boolean).forEach(p => {
+                while (p.length > 32) { if (linha) { f += _printCenter(linha, 32) + '\n'; linha = ''; } f += p.slice(0, 32) + '\n'; p = p.slice(32); }
+                if (!p) return;
+                if ((linha ? linha.length + 1 : 0) + p.length > 32) { f += _printCenter(linha, 32) + '\n'; linha = p; }
+                else linha = linha ? linha + ' ' + p : p;
+            });
+            if (linha) f += _printCenter(linha, 32) + '\n';
+        });
+        f += _printLine('-', 32) + '\n';
+    }
     f += _printCenter('StackOS Sistema', 32) + '\n';
     f += _printCenter(dt.toLocaleString('pt-BR'), 32) + '\n';
     if (currentUser) f += _printCenter('Operador: ' + currentUser.nome, 32) + '\n';
