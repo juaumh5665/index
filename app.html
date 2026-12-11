@@ -28718,7 +28718,10 @@ function saveTournament() {
 
     // Se é Dia 1 e tem série vinculada mas series não existe, cria série
     if (t.formato === 'dia1' && !t.seriesId) {
-        t.seriesId = _genUuid();
+        // Outro Dia 1 com o mesmo nome de série (ex.: Dia 1A e 1B) entra na mesma série
+        const _nomeSerie = String(t.seriesNome || '').trim().toLowerCase();
+        const _mesmaSerie = _nomeSerie ? torneios.find(x => x !== t && x.formato === 'dia1' && x.seriesId && String(x.seriesNome || x.nome || '').trim().toLowerCase() === _nomeSerie) : null;
+        t.seriesId = _mesmaSerie ? _mesmaSerie.seriesId : _genUuid();
     }
     saveData();
     closeModal('modal-novo-torneio');
