@@ -47,6 +47,14 @@
     const temVideo = (v) => !!v && (ytOk(v.youtube_id) || arqOk(v.video_url));
     const capa = (v) => ytOk(v.youtube_id) ? `https://i.ytimg.com/vi/${v.youtube_id}/mqdefault.jpg` : (arqOk(v.video_url) ? v.video_url.replace(/\.mp4$/i, '.jpg') : '');
 
+    // Número do vídeo (prefixo do arquivo: /ajuda-videos/19-....mp4) → link público curto
+    const numVideo = (v) => { const m = String((v && v.video_url) || '').match(/^\/ajuda-videos\/(\d{1,4})-/); return m ? parseInt(m[1], 10) : null; };
+    const baseSite = () => (/stackos\.com\.br$/i.test(location.hostname) ? location.origin : 'https://stackos.com.br');
+    const linkPublico = (v, t) => { const n = numVideo(v); return n ? `${baseSite()}/v/${n}${t > 0 ? '?t=' + Math.floor(t) : ''}` : null; };
+    const fmtT = (s) => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+    const lsGet = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
+    const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} };
+
     function ytId(txt) {
         const s = String(txt || '').trim();
         if (ytOk(s)) return s;
@@ -220,7 +228,8 @@
             : visto ? '<span style="color:#22c55e"><i class="fa-solid fa-check"></i> Assistido</span>'
             : (v.id === proximoId ? '<span style="color:#f59e0b">Próximo da trilha</span>' : '');
         const semVideo = !temVideo(v);
-        return `<button type="button" onclick="CentralAjuda.play('${v.id}')" style="all:unset;cursor:pointer;display:flex;flex-direction:column;gap:.6rem;min-width:0;${v.ativo ? '' : 'opacity:.55;'}">
+        const podeCompart = !semVideo && v.ativo && numVideo(v);
+        return `<div style="position:relative;min-width:0;">${podeCompart ? `<div style="position:absolute;z-index:2;left:0;top:0;width:100%;aspect-ratio:16/9;pointer-events:none;"><button type="button" onclick="CentralAjuda.compartilhar('${v.id}',this)" title="Compartilhar este vídeo" aria-label="Compartilhar ${esc(v.titulo)}" class="aj-share" style="pointer-events:auto;position:absolute;right:.55rem;bottom:.55rem;cursor:pointer;width:40px;height:40px;border-radius:.55rem;border:1px solid #3f3f46;background:rgba(10,10,11,.88);color:#e4e4e7;display:flex;align-items:center;justify-content:center;font-size:.9rem;"><i class="fa-solid fa-share-nodes"></i></button></div>` : ''}<button type="button" onclick="CentralAjuda.play('${v.id}')" style="all:unset;cursor:pointer;display:flex;flex-direction:column;gap:.6rem;min-width:0;width:100%;${v.ativo ? '' : 'opacity:.55;'}">
             <div style="position:relative;aspect-ratio:16/9;border-radius:.75rem;background:#141417;border:1px solid #27272a;overflow:hidden;">
                 ${semVideo ? '' : `<img src="${esc(capa(v))}" alt="" loading="lazy" onerror="this.remove()" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.55;">`}
                 <div style="position:absolute;left:.8rem;top:.7rem;font-family:var(--font-mono);font-size:.72rem;font-weight:700;color:#a1a1aa;">${String(idx + 1).padStart(2, '0')}</div>
@@ -233,38 +242,54 @@
                 ${v.descricao ? `<div style="font-size:.78rem;color:#a1a1aa;line-height:1.45;">${esc(v.descricao)}</div>` : ''}
                 ${semVideo ? '<div style="font-size:.72rem;font-weight:700;color:#71717a;">Em breve</div>' : (tag ? `<div style="font-size:.72rem;font-weight:700;">${tag}</div>` : '')}
             </div>
-        </button>`;
+        </button></div>`;
     }
 
     function blocoPassos() {
         const passos = ativos().filter(v => v.primeiros_passos != null).sort((a, b) => a.primeiros_passos - b.primeiros_passos);
         if (!passos.length) return '';
         const feitos = passos.filter(v => S.vistos.has(v.id)).length;
+        const tudo = feitos === passos.length;
         const prox = passos.find(v => !S.vistos.has(v.id));
         const pct = Math.round(feitos / passos.length * 100);
+        const pref = lsGet('aj_passos_fechado');
+        const fechado = pref == null ? (tudo || window.innerWidth < 700) : pref === '1';
         const itens = passos.map((v, i) => {
             const ok = S.vistos.has(v.id), agora = prox && prox.id === v.id;
-            return `<button type="button" onclick="CentralAjuda.play('${v.id}')" style="all:unset;cursor:pointer;display:flex;align-items:center;gap:.6rem;padding:.65rem .75rem;border-radius:.6rem;background:${agora ? '#1c1a12' : '#0f0f12'};border:1px solid ${agora ? '#92610a' : '#1e1e23'};min-width:0;">
-                <div style="flex:none;width:24px;height:24px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:.72rem;font-weight:800;background:${ok ? '#14532d' : agora ? '#f59e0b' : '#27272a'};color:${ok ? '#4ade80' : agora ? '#0a0a0b' : '#a1a1aa'};">${ok ? '<i class="fa-solid fa-check"></i>' : i + 1}</div>
-                <div style="min-width:0;display:flex;flex-direction:column;gap:1px;">
-                    <div style="font-size:.8rem;font-weight:700;color:${ok ? '#a1a1aa' : '#fff'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(v.titulo)}</div>
-                    <div style="font-size:.7rem;color:#71717a;">${ok ? 'Concluído' : agora ? 'Assistir agora' : 'Pendente'}</div>
-                </div>
+            return `<button type="button" onclick="CentralAjuda.play('${v.id}')" title="${esc(v.titulo)}" style="all:unset;cursor:pointer;box-sizing:border-box;display:flex;align-items:center;gap:.5rem;min-height:40px;padding:.4rem .7rem .4rem .45rem;border-radius:999px;background:${agora ? '#1c1a12' : '#0f0f12'};border:1px solid ${agora ? '#f59e0b' : '#27272a'};max-width:100%;">
+                <span style="flex:none;width:24px;height:24px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:.72rem;font-weight:800;background:${ok ? '#14532d' : agora ? '#f59e0b' : '#27272a'};color:${ok ? '#4ade80' : agora ? '#0a0a0b' : '#a1a1aa'};">${ok ? '<i class="fa-solid fa-check"></i>' : i + 1}</span>
+                <span style="font-size:.8rem;font-weight:700;color:${ok ? '#a1a1aa' : '#fff'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(v.titulo)}</span>
             </button>`;
         }).join('');
-        return `<section style="background:#111113;border:1px solid #27272a;border-radius:.9rem;padding:1.3rem 1.4rem;display:flex;flex-direction:column;gap:1rem;">
-            <div style="display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;justify-content:space-between;">
-                <div style="display:flex;flex-direction:column;gap:.2rem;">
-                    <div style="font-size:1rem;font-weight:800;color:#fff;">Primeiros passos do seu clube</div>
-                    <div style="font-size:.8rem;color:#a1a1aa;">${feitos === passos.length ? 'Tudo pronto! Você já viu o essencial do StackOS.' : 'O essencial para rodar o primeiro torneio.'}</div>
+        return `<section style="background:#111113;border:1px solid #27272a;border-radius:.9rem;padding:.8rem 1rem;display:flex;flex-direction:column;gap:.7rem;">
+            <div style="display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;">
+                <div style="font-size:.95rem;font-weight:800;color:#fff;">Primeiros passos</div>
+                <div style="display:flex;align-items:center;gap:.6rem;">
+                    <div style="font-family:var(--font-mono);font-size:.78rem;font-weight:700;color:${tudo ? '#22c55e' : '#f59e0b'};">${feitos} de ${passos.length}</div>
+                    <div style="width:120px;height:6px;background:#27272a;border-radius:999px;overflow:hidden;"><div style="width:${pct}%;height:100%;background:${tudo ? '#22c55e' : '#f59e0b'};"></div></div>
                 </div>
-                <div style="display:flex;align-items:center;gap:.75rem;">
-                    <div style="font-family:var(--font-mono);font-size:.8rem;font-weight:700;color:#f59e0b;">${feitos} de ${passos.length}</div>
-                    <div style="width:150px;height:8px;background:#27272a;border-radius:999px;overflow:hidden;"><div style="width:${pct}%;height:100%;background:${feitos === passos.length ? '#22c55e' : '#f59e0b'};border-radius:999px;"></div></div>
-                </div>
+                <div style="font-size:.78rem;color:#a1a1aa;flex:1 1 200px;">${tudo ? 'Tudo pronto! Você já viu o essencial do StackOS.' : (prox ? 'Próximo: ' + esc(prox.titulo) : '')}</div>
+                <button type="button" onclick="CentralAjuda.passos(${fechado ? 'false' : 'true'})" aria-expanded="${!fechado}" style="cursor:pointer;background:transparent;border:1px solid #3f3f46;color:#d4d4d8;border-radius:.5rem;min-height:36px;padding:0 .75rem;font:700 .75rem Manrope,sans-serif;">${fechado ? 'Mostrar <i class="fa-solid fa-chevron-down"></i>' : 'Recolher <i class="fa-solid fa-chevron-up"></i>'}</button>
             </div>
-            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:.6rem;">${itens}</div>
+            ${fechado ? '' : `<div style="display:flex;flex-wrap:wrap;gap:.45rem;">${itens}</div>`}
         </section>`;
+    }
+
+    function garantirCss() {
+        if (document.getElementById('aj-css')) return;
+        const st = document.createElement('style');
+        st.id = 'aj-css';
+        st.textContent = `
+            #page-ajuda .aj-corpo{display:grid;grid-template-columns:230px minmax(0,1fr);gap:1.25rem;align-items:start}
+            #page-ajuda .aj-trilhas{display:flex;flex-direction:column;gap:.35rem;position:sticky;top:1rem}
+            #page-ajuda .aj-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,max(290px,calc((100% - 2.2rem) / 3))),1fr));gap:1.3rem 1.1rem}
+            #page-ajuda .aj-share:hover{background:#f59e0b!important;color:#0a0a0b!important;border-color:#f59e0b!important}
+            @media (max-width:900px){
+                #page-ajuda .aj-corpo{grid-template-columns:minmax(0,1fr)}
+                #page-ajuda .aj-trilhas{flex-direction:row;flex-wrap:wrap;position:static}
+                #page-ajuda .aj-grade{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+            }`;
+        document.head.appendChild(st);
     }
 
     function render() {
@@ -282,8 +307,8 @@
         const abas = TRILHAS.map(t => {
             const on = t.id === S.aba && !busca;
             const n = daTrilha(t.id).length;
-            return `<button type="button" onclick="CentralAjuda.aba('${t.id}')" style="cursor:pointer;font:700 .85rem Manrope,sans-serif;padding:.6rem 1rem;min-height:44px;border-radius:.6rem;border:1px solid ${on ? '#f59e0b' : '#27272a'};background:${on ? '#1c1c1f' : 'transparent'};color:${on ? '#fff' : '#a1a1aa'};display:flex;align-items:center;gap:.5rem;">
-                <i class="fa-solid ${t.ico}" style="color:${on ? '#f59e0b' : '#71717a'};"></i>${t.nome}
+            return `<button type="button" role="tab" aria-selected="${on}" onclick="CentralAjuda.aba('${t.id}')" style="cursor:pointer;display:flex;align-items:center;gap:.6rem;text-align:left;font:700 .85rem Manrope,sans-serif;padding:.55rem .8rem;min-height:44px;border-radius:.6rem;border:1px solid ${on ? '#f59e0b' : '#27272a'};background:${on ? '#1c1a12' : '#111113'};color:${on ? '#fff' : '#d4d4d8'};">
+                <i class="fa-solid ${t.ico}" style="width:16px;color:${on ? '#f59e0b' : '#71717a'};"></i><span style="flex:1;min-width:0;">${t.nome}</span>
                 <span style="font-family:var(--font-mono);font-size:.72rem;color:${on ? '#f59e0b' : '#71717a'};">${n}</span></button>`;
         }).join('');
         const vazio = !S.videos.length;
@@ -296,15 +321,17 @@
                 <button type="button" onclick="CentralAjuda.gerenciar(true)" style="cursor:pointer;background:#a855f7;color:#fff;border:0;border-radius:.5rem;padding:.5rem .9rem;font:700 .8rem Manrope,sans-serif;"><i class="fa-solid fa-sliders"></i> Gerenciar vídeos</button>
             </div>` : '';
 
-        pg.innerHTML = `<div style="max-width:1120px;display:flex;flex-direction:column;gap:1.5rem;">
+        garantirCss();
+        const total = ativos().filter(temVideo).length;
+        pg.innerHTML = `<div style="max-width:1680px;display:flex;flex-direction:column;gap:1.25rem;">
             ${barraAdmin}
             <header style="display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-end;justify-content:space-between;">
                 <div style="display:flex;flex-direction:column;gap:.35rem;min-width:0;flex:1 1 340px;">
                     <div style="font-size:.7rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#f59e0b;">Manuais em vídeo</div>
                     <h1 style="margin:0;font-size:1.7rem;font-weight:800;letter-spacing:-.02em;color:#fff;">Central de Ajuda</h1>
-                    <p style="margin:0;font-size:.88rem;color:#a1a1aa;max-width:560px;line-height:1.5;">Vídeos curtos de cada rotina do clube. Siga a trilha da sua função ou busque pelo que precisa fazer agora.</p>
+                    <p style="margin:0;font-size:.88rem;color:#a1a1aa;max-width:620px;line-height:1.5;">${total} vídeos curtos com cada rotina do clube. Siga a trilha da sua função ou busque pelo que precisa fazer agora.</p>
                 </div>
-                <label style="flex:0 1 320px;display:flex;align-items:center;gap:.6rem;background:#111113;border:1px solid #27272a;border-radius:.6rem;padding:0 .85rem;height:44px;">
+                <label style="flex:0 1 380px;display:flex;align-items:center;gap:.6rem;background:#111113;border:1px solid #27272a;border-radius:.6rem;padding:0 .85rem;height:44px;">
                     <i class="fa-solid fa-magnifying-glass" style="color:#71717a;font-size:.85rem;"></i>
                     <input id="ajuda-busca" type="search" aria-label="Buscar vídeo" placeholder="Ex.: como lançar rebuy" value="${esc(S.busca)}" oninput="CentralAjuda.buscar(this.value)" style="flex:1;min-width:0;background:transparent;border:0;outline:none;color:#e4e4e7;font:500 .88rem Manrope,sans-serif;">
                 </label>
@@ -315,10 +342,13 @@
                     <div style="font-size:.82rem;color:#a1a1aa;max-width:420px;">Em breve você encontra aqui o passo a passo de cada rotina do sistema.</div>
                 </div>` : `
             ${busca ? '' : blocoPassos()}
-            <section style="display:flex;flex-direction:column;gap:1rem;">
-                ${busca ? cabecalhoLista : `<div role="tablist" style="display:flex;flex-wrap:wrap;gap:.5rem;border-bottom:1px solid #1e1e23;padding-bottom:.75rem;">${abas}</div>`}
-                ${lista.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:1.1rem;">${lista.map((v, i) => cardVideo(v, i, proximo && proximo.id)).join('')}</div>`
-                    : `<div style="padding:2rem;text-align:center;color:#71717a;font-size:.85rem;">${busca ? 'Nenhum vídeo encontrado.' : 'Ainda não há vídeos nesta trilha.'}</div>`}
+            <section class="aj-corpo">
+                ${busca ? '' : `<nav class="aj-trilhas" role="tablist" aria-label="Trilhas">${abas}</nav>`}
+                <div style="display:flex;flex-direction:column;gap:1rem;min-width:0;${busca ? 'grid-column:1/-1;' : ''}">
+                    ${busca ? cabecalhoLista : (() => { const t = TRILHAS.find(x => x.id === S.aba); return t ? `<div style="display:flex;align-items:baseline;gap:.6rem;"><div style="font-size:1.1rem;font-weight:800;color:#fff;">${t.nome}</div><div style="font-size:.8rem;color:#71717a;">${lista.length} vídeo(s)</div></div>` : ''; })()}
+                    ${lista.length ? `<div class="aj-grade">${lista.map((v, i) => cardVideo(v, i, proximo && proximo.id)).join('')}</div>`
+                        : `<div style="padding:2rem;text-align:center;color:#71717a;font-size:.85rem;">${busca ? 'Nenhum vídeo encontrado.' : 'Ainda não há vídeos nesta trilha.'}</div>`}
+                </div>
             </section>`}
             ${typeof window.abrirCentralAjuda === 'function' ? `<div style="display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;justify-content:space-between;background:#111113;border:1px solid #27272a;border-radius:.9rem;padding:1rem 1.3rem;">
                 <div style="display:flex;flex-direction:column;gap:.2rem;min-width:0;flex:1 1 300px;">
@@ -339,6 +369,7 @@
     function fecharPlayer() {
         if (S.timer) { clearTimeout(S.timer); S.timer = null; }
         S.aberto = null;
+        fecharCompart();
         const m = document.getElementById('ajuda-player'); if (m) m.remove();
         document.removeEventListener('keydown', escFecha);
         if (document.getElementById('page-ajuda')?.style.display !== 'none') render();
@@ -382,7 +413,10 @@
                 </div>
                 <div style="padding:1.1rem 1.4rem;display:flex;flex-direction:column;gap:.4rem;">
                     <div style="font-size:.7rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#f59e0b;">${esc(tri ? tri.nome : '')} · ${pos + 1} de ${lista.length}</div>
-                    <div style="font-size:1.25rem;font-weight:800;color:#fff;">${esc(v.titulo)}</div>
+                    <div style="display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;justify-content:space-between;">
+                        <div style="font-size:1.25rem;font-weight:800;color:#fff;min-width:0;">${esc(v.titulo)}</div>
+                        ${numVideo(v) && v.ativo ? `<button type="button" onclick="CentralAjuda.compartilhar('${v.id}',this)" style="cursor:pointer;flex:none;display:inline-flex;align-items:center;gap:.5rem;min-height:40px;padding:0 .9rem;border-radius:.55rem;border:1px solid #f59e0b;background:#1c1a12;color:#f59e0b;font:800 .8rem Manrope,sans-serif;"><i class="fa-solid fa-share-nodes"></i> Compartilhar</button>` : ''}
+                    </div>
                     ${v.descricao ? `<div style="font-size:.85rem;color:#a1a1aa;line-height:1.5;">${esc(v.descricao)}</div>` : ''}
                 </div>
             </div>
@@ -418,6 +452,80 @@
                 const cb = document.getElementById('ajuda-visto'); if (cb) cb.checked = true;
             }, espera);
         }
+    }
+
+    // ---------------- compartilhar ----------------
+    function fecharCompart() {
+        const p = document.getElementById('aj-compart'); if (p) p.remove();
+        document.removeEventListener('mousedown', foraCompart, true);
+        document.removeEventListener('keydown', escCompart, true);
+    }
+    function foraCompart(e) { const p = document.getElementById('aj-compart'); if (p && !p.contains(e.target)) fecharCompart(); }
+    function escCompart(e) { if (e.key === 'Escape') { e.stopPropagation(); fecharCompart(); } }
+    function compartilhar(id, ancora) {
+        const v = S.videos.find(x => x.id === id); if (!v) return;
+        fecharCompart();
+        const vid = document.getElementById('ajuda-video');
+        const tAtual = (vid && S.aberto === v.id && vid.currentTime > 3) ? vid.currentTime : 0;
+        const montar = (comT) => {
+            const link = linkPublico(v, comT ? tAtual : 0);
+            const texto = `🎬 ${v.titulo}${v.duracao ? ' (' + v.duracao + ')' : ''}\n${link}`;
+            return { link, wa: 'https://wa.me/?text=' + encodeURIComponent(texto) };
+        };
+        const ini = montar(false);
+        if (!ini.link) { toast('Este vídeo ainda não pode ser compartilhado'); return; }
+        const p = document.createElement('div');
+        p.id = 'aj-compart';
+        p.setAttribute('role', 'dialog');
+        p.setAttribute('aria-label', 'Compartilhar vídeo');
+        p.style.cssText = 'position:fixed;z-index:10050;width:300px;max-width:calc(100vw - 24px);background:#18181b;border:1px solid #3f3f46;border-radius:.8rem;box-shadow:0 12px 40px rgba(0,0,0,.55);padding:.9rem;display:flex;flex-direction:column;gap:.55rem;font-family:Manrope,sans-serif;';
+        const bt = 'cursor:pointer;display:flex;align-items:center;gap:.6rem;min-height:44px;padding:0 .8rem;border-radius:.55rem;font:700 .85rem Manrope,sans-serif;text-decoration:none;';
+        p.innerHTML = `<div style="font-size:.85rem;font-weight:800;color:#fff;">Compartilhar este vídeo</div>
+            <div style="font-size:.75rem;color:#a1a1aa;line-height:1.4;">Quem receber assiste no celular, sem precisar de login.</div>
+            <a id="aj-c-wa" href="${esc(ini.wa)}" target="_blank" rel="noopener" style="${bt}background:#16a34a;color:#fff;border:1px solid #16a34a;"><i class="fa-brands fa-whatsapp" style="font-size:1.1rem;"></i> Enviar no WhatsApp</a>
+            <button type="button" id="aj-c-copiar" style="${bt}background:transparent;color:#e4e4e7;border:1px solid #3f3f46;"><i class="fa-regular fa-copy"></i> Copiar link</button>
+            ${tAtual ? `<label style="display:flex;align-items:center;gap:.55rem;min-height:36px;font-size:.8rem;color:#d4d4d8;cursor:pointer;"><input id="aj-c-t" type="checkbox" style="width:18px;height:18px;accent-color:#f59e0b;"> Começar em ${fmtT(tAtual)}</label>` : ''}
+            <div id="aj-c-link" style="font-family:var(--font-mono);font-size:.72rem;color:#71717a;word-break:break-all;user-select:all;">${esc(ini.link)}</div>`;
+        document.body.appendChild(p);
+        // posição: abaixo da âncora (ou acima, se faltar espaço)
+        const r = ancora && ancora.getBoundingClientRect ? ancora.getBoundingClientRect() : { left: innerWidth / 2 - 150, right: innerWidth / 2 + 150, top: innerHeight / 2, bottom: innerHeight / 2 };
+        const h = p.offsetHeight, w = p.offsetWidth;
+        let left = Math.min(Math.max(12, r.right - w), innerWidth - w - 12);
+        let top = r.bottom + 8; if (top + h > innerHeight - 12) top = Math.max(12, r.top - h - 8);
+        p.style.left = left + 'px'; p.style.top = top + 'px';
+        let atual = ini;
+        const cb = document.getElementById('aj-c-t');
+        if (cb) cb.addEventListener('change', () => { atual = montar(cb.checked); document.getElementById('aj-c-wa').href = atual.wa; document.getElementById('aj-c-link').textContent = atual.link; });
+        document.getElementById('aj-c-copiar').addEventListener('click', async () => {
+            let ok = false;
+            try { await navigator.clipboard.writeText(atual.link); ok = true; } catch (_) {
+                try { const ta = document.createElement('textarea'); ta.value = atual.link; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove(); } catch (_) {}
+            }
+            toast(ok ? '🔗 Link copiado' : 'Selecione o link e copie');
+            if (ok) fecharCompart();
+        });
+        document.getElementById('aj-c-wa').addEventListener('click', () => setTimeout(fecharCompart, 50));
+        setTimeout(() => { document.addEventListener('mousedown', foraCompart, true); document.addEventListener('keydown', escCompart, true); }, 0);
+    }
+
+    // ---------------- link direto: /app?ajuda=19 ----------------
+    let _pedidoLink = null;
+    try {
+        const q = new URLSearchParams(location.search);
+        const n = parseInt(q.get('ajuda') || '', 10);
+        if (n > 0) { _pedidoLink = { n, t: Math.max(0, parseInt(q.get('t') || '0', 10) || 0) }; sessionStorage.setItem('aj_link', JSON.stringify(_pedidoLink)); }
+        else { const sv = sessionStorage.getItem('aj_link'); if (sv) _pedidoLink = JSON.parse(sv); }
+        if (n > 0) { q.delete('ajuda'); q.delete('t'); const rest = q.toString(); history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash); }
+    } catch (_) {}
+    async function atenderLink() {
+        if (!_pedidoLink || !usuario() || !S.carregado) return;
+        const ped = _pedidoLink; _pedidoLink = null;
+        try { sessionStorage.removeItem('aj_link'); } catch (_) {}
+        const v = ativos().find(x => numVideo(x) === ped.n);
+        if (!visivel() || !v) { toast('🎬 Esse vídeo não está disponível na Central deste clube'); return; }
+        S.aba = v.trilha;
+        await abrir();
+        play(v.id, ped.t || undefined);
     }
 
     // ---------------- administração (só super admin) ----------------
@@ -560,11 +668,13 @@
             if (chave !== _ultimoUser) { _ultimoUser = chave; S.carregado = false; S.vistos = new Set(); S.aba = null; S.admin = false; }
             atualizarMenu();
             if (u && visivel() && !S.carregado && !S.carregando) carregar();
+            if (_pedidoLink && u && S.carregado) atenderLink();
         } catch (_) {}
     }, 1500);
 
     window.CentralAjuda = {
-        abrir, play, fechar: fecharPlayer, editar, salvar, excluir, ligar,
+        abrir, play, fechar: fecharPlayer, editar, salvar, excluir, ligar, compartilhar,
+        passos: (fechar) => { lsSet('aj_passos_fechado', fechar ? '1' : '0'); render(); },
         aba: (t) => { if (TRILHAS.some(x => x.id === t)) { S.aba = t; S.busca = ''; render(); } },
         buscar: (q) => { S.busca = String(q || '').slice(0, 80); S._focoBusca = true; render(); },
         visto: (id, on) => marcarVisto(id, !!on),
