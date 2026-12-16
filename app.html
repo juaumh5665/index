@@ -8532,16 +8532,21 @@ document.addEventListener('DOMContentLoaded', function(){
                         <span class="t2-status" id="t2-status-travas" style="color:#52525b;font-size:.7rem;">Buy-in/RB até 6 · Add-on até 6</span>
                     </div>
                     <div class="t2-coll-body">
-                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;">
+                        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.5rem;">
                             <div>
                                 <label class="inp-label">Entradas até nível <span style="color:#71717a;font-weight:400;text-transform:none;font-size:.6rem;">(buy-in e re-entry)</span></label>
                                 <input id="t-reentry" type="number" value="6" class="inp" placeholder="0 = sem trava" title="Nível máximo em que novos jogadores (buy-in) e jogadores eliminados voltando (re-entry) podem entrar. Rebuys de jogadores ativos NÃO são afetados por essa trava." onchange="t2AtualizarStatusTravas()">
                             </div>
                             <div>
-                                <label class="inp-label">Add-on disponível no intervalo (até nível)</label>
+<label class="inp-label">Reentradas e rebuys até nível <span style="color:#71717a;font-weight:400;text-transform:none;font-size:.6rem;">(opcional)</span></label>
+<input id="t-rebuy-ate" type="number" min="0" value="" class="inp" placeholder="vazio = como hoje" title="Opcional. Preenchido: re-entry, rebuy simples e rebuy duplo ficam liberados até este nível, e o campo Entradas passa a valer só para buy-in de jogador novo. Vazio: funciona como antes." oninput="if(typeof t2AtualizarStatusTravas==='function')t2AtualizarStatusTravas()" onchange="if(typeof t2AtualizarStatusTravas==='function')t2AtualizarStatusTravas()">
+</div>
+<div>
+                                <label class="inp-label">Add-on até nível</label>
                                 <input id="t-addon-nivel" type="number" value="6" class="inp" placeholder="0 = sem trava" title="Nível máximo em que add-on pode ser registrado (a abertura é no break marcado como Intervalo de Compras)" onchange="t2AtualizarStatusTravas()">
                             </div>
                         </div>
+                        <div style="font-size:.68rem;color:#71717a;margin-top:.45rem;line-height:1.45;">Com <strong style="color:#a1a1aa;">Reentradas e rebuys</strong> preenchido, o campo Entradas passa a valer só para buy-in de jogador novo. Ex.: Entradas 10 + Reentradas 12 = jogador novo até o nível 10, reentrada até o 12.</div>
                     </div>
                 </div>
 
@@ -12576,7 +12581,7 @@ async function _sincronizarRemocoesFilhasTorneio() {
 // Relógio continua com a regra própria (relogio_ts). Não mexe em nenhum cálculo.
 // ============================================================
 const _CFG_CAMPOS_TORNEIO = ['nome','tipo','formato','dia_label','series_id','series_nome','buyin','rake','taxa_administrativa','taxa_adm_so_free',
-    'stack','tempo_nivel','reentry_ate','compras_encerradas','janela_compras_aberta_manual','addon_valor','addon_fichas',
+    'stack','tempo_nivel','reentry_ate','rebuy_ate','compras_encerradas','janela_compras_aberta_manual','addon_valor','addon_fichas',
     'staff_valor','staff_pct','staff_modo','staff_cascata_ativo','staff_fixo_ativo','staff_fixo_valor','staff_fixo_acoes',
     'staff_fixo_modo','staff_fixo_cobrar_free','passaporte_ativo','passaporte_valor','passaporte_fichas','passaporte_nome','buyin_free_ate_nivel',
     'buyin_pos_free_valor','bonus_registro_ativo','bonus_registro_fichas','bonus_registro_ate_nivel','buyin_promo_ativo',
@@ -12648,6 +12653,7 @@ function _torneioToDb(t) {
         stack: t.stack || 0,
         tempo_nivel: t.tempoNivel || 15,
         reentry_ate: t.reentryAte || 0,
+        rebuy_ate: (Number(t.rebuyAte) > 0) ? Number(t.rebuyAte) : null,  // trava própria de re-entry/rebuys (vazio = regra antiga)
         compras_encerradas: !!(t.compras_encerradas || t.comprasEncerradas),  // janela de break: operador encerrou compras
         janela_compras_aberta_manual: !!(t.janela_compras_aberta_manual || t.janelaComprasAbertaManual),  // override manual da janela
         vencedor_id: t.vencedorId || null,  // jogador que ganhou (pra acerto financeiro)
@@ -13958,6 +13964,7 @@ function _torneioFromDb(r, entries, elims, jackpots, mesas) {
         stack: r.stack || 0,
         tempoNivel: r.tempo_nivel || 15,
         reentryAte: r.reentry_ate || 0,
+        rebuyAte: r.rebuy_ate || 0,
         compras_encerradas: !!r.compras_encerradas,
         comprasEncerradas: !!r.compras_encerradas,
         janela_compras_aberta_manual: !!r.janela_compras_aberta_manual,
@@ -22111,6 +22118,7 @@ function _capturarConfigTorneio() {
         stack:          parseInt((document.getElementById('t-stack') || {}).value) || 0,
         tempoNivel:     parseInt((document.getElementById('t-tempo') || {}).value) || 15,
         reentryAte:     parseInt((document.getElementById('t-reentry') || {}).value) || 0,
+        rebuyAte:       parseInt((document.getElementById('t-rebuy-ate') || {}).value) || 0,
         addonValor:     parseFloat((document.getElementById('t-addon-valor') || {}).value) || 0,
         addonFichas:    parseInt((document.getElementById('t-addon') || {}).value) || 0,
         rebuyValor:     parseFloat((document.getElementById('t-rebuy-simples') || {}).value) || 0,
@@ -22166,6 +22174,7 @@ function _aplicarConfigTorneio(cfg) {
     set('t-stack', cfg.stack);
     set('t-tempo', cfg.tempoNivel);
     set('t-reentry', cfg.reentryAte);
+    { const elRbAte = document.getElementById('t-rebuy-ate'); if (elRbAte) elRbAte.value = (Number(cfg.rebuyAte) > 0) ? cfg.rebuyAte : ''; }
     set('t-addon-valor', cfg.addonValor);
     set('t-addon', cfg.addonFichas);
     set('t-rebuy-simples', cfg.rebuyValor);
@@ -28495,6 +28504,42 @@ function _betaFlyerFechar(interesse) {
 window._betaFlyerAbrir = _betaFlyerAbrir;
 window._betaFlyerFechar = _betaFlyerFechar;
 
+// ============================================================
+// CONFERÊNCIA DE VALORES "ESTRANHOS" ao criar torneio (proteção contra rodinha/digitação)
+// Fichas que não são múltiplo de 100 e valores em R$ com centavos quebrados (≠ ,00 / ,50).
+// Só AVISA e pede confirmação — não muda nenhum valor e não impede criar.
+// ============================================================
+function _valoresEstranhosTorneio() {
+    const fichas = [
+        ['t-stack', 'Stack inicial'], ['t-rebuy-simples-fichas', 'Fichas do rebuy simples'],
+        ['t-rebuy-duplo-fichas', 'Fichas do rebuy duplo'], ['t-buyin-duplo-fichas', 'Fichas do buy-in duplo'],
+        ['t-addon', 'Fichas do add-on'], ['t-bonus-registro-fichas', 'Fichas do bônus de registro'],
+        ['t-buyin-promo-fichas', 'Fichas do buy-in promocional'], ['t-last-chance-fichas', 'Fichas do last chance'],
+        ['t-jackpot-fichas', 'Fichas do jackpot'], ['t-passaporte-fichas-buyin', 'Passaporte (buy-in)'],
+        ['t-passaporte-fichas-buyin-duplo', 'Passaporte (buy-in duplo)'], ['t-passaporte-fichas-rebuy-simples', 'Passaporte (rebuy simples)'],
+        ['t-passaporte-fichas-rebuy-duplo', 'Passaporte (rebuy duplo)'], ['t-passaporte-fichas-reentry', 'Passaporte (re-entry)'],
+        ['t-passaporte-fichas-addon', 'Passaporte (add-on)'],
+    ];
+    const reais = [
+        ['t-buyin', 'Buy-in'], ['t-taxa-adm', 'Taxa administrativa'], ['t-rebuy-simples', 'Rebuy simples'],
+        ['t-rebuy-duplo', 'Rebuy duplo'], ['t-buyin-duplo-valor', 'Buy-in duplo'], ['t-addon-valor', 'Add-on'],
+        ['t-last-chance-valor', 'Last chance'], ['t-jackpot-valor', 'Jackpot'], ['t-passaporte-valor', 'Passaporte'],
+        ['t-staff-fixo-valor', 'Staff fixo'], ['t-buyin-promo-valor', 'Buy-in promocional'], ['t-buyin-pos-free-valor', 'Valor após FREE'],
+    ];
+    const out = [];
+    fichas.forEach(([id, nome]) => {
+        const el = document.getElementById(id); if (!el || el.value === '') return;
+        const v = Number(el.value);
+        if (isFinite(v) && v > 0 && Math.round(v) % 100 !== 0) out.push(nome + ': ' + Math.round(v).toLocaleString('pt-BR') + ' fichas');
+    });
+    reais.forEach(([id, nome]) => {
+        const el = document.getElementById(id); if (!el || el.value === '') return;
+        const v = Number(el.value);
+        if (isFinite(v) && v > 0 && Math.round(v * 100) % 50 !== 0) out.push(nome + ': R$ ' + v.toFixed(2).replace('.', ','));
+    });
+    return out;
+}
+
 function saveTournament() {
     const nome = document.getElementById('t-nome').value.trim() || 'Torneio StackOS';
     const tempoNivel = parseInt(document.getElementById('t-tempo').value) || 15;
@@ -28535,6 +28580,23 @@ function saveTournament() {
         && !_rmTipoKO(document.getElementById('t-tipo')?.value)) {
         const pend = _rmChecklist().filter(i => !i.ok);
         if (pend.length) { _mostrarAvisoRM(pend); return; }
+    }
+
+    // CONFERÊNCIA: valores que parecem erro de digitação (ex.: stack 14.998 pela rodinha do mouse)
+    if (!window._pularAvisoValores && typeof showConfirmModal === 'function') {
+        const _estranhos = _valoresEstranhosTorneio();
+        if (_estranhos.length) {
+            showConfirmModal('Confira os valores',
+                'Estes valores parecem erro de digitação:\n\n' + _estranhos.join('\n') + '\n\nSe estiverem certos, pode criar assim.',
+                () => {
+                    const _pi = window._pularAvisoIntervalo, _pr = window._pularAvisoRM;
+                    window._pularAvisoValores = true; window._pularAvisoIntervalo = true; window._pularAvisoRM = true;
+                    try { saveTournament(); }
+                    finally { window._pularAvisoValores = false; window._pularAvisoIntervalo = _pi || false; window._pularAvisoRM = _pr || false; }
+                },
+                { icon: '🔎', title: '', confirmLabel: 'Criar assim mesmo', cancelLabel: 'Corrigir', confirmColor: '#7c3aed', iconColor: '#fbbf24', borderColor: '#f59e0b' });
+            return;
+        }
     }
 
     const tipo = document.getElementById('t-tipo').value || 'normal';
@@ -28610,6 +28672,7 @@ function saveTournament() {
         tempoNivel,
         stack:        parseInt(document.getElementById('t-stack').value)    || 20000,
         reentryAte:   parseInt(document.getElementById('t-reentry').value)  || 0,
+        rebuyAte:     parseInt(document.getElementById('t-rebuy-ate')?.value) || 0,
         addonAte:     parseInt(document.getElementById('t-addon-nivel').value) || 0,
         addonFichas:  parseInt(document.getElementById('t-addon').value)    || 0,
         addonValor:   parseFloat(document.getElementById('t-addon-valor').value) || 0,
@@ -30394,11 +30457,16 @@ function abrirEditarTorneio(idx) {
                     '<span class="edit-coll-status" style="color:#22c55e;font-size:.7rem;">Limites de compra</span>' +
                 '</div>' +
                 '<div class="edit-coll-body">' +
-                    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem;">' +
+                    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem;">' +
                         '<div>' +
                             '<label class="inp-label">Entradas até nível</label>' +
                             '<input id="edit-reentry-ate" class="inp" type="number" min="0" value="' + (Number(t.reentryAte) || 0) + '">' +
                             '<div style="font-size:.65rem;color:#71717a;margin-top:.25rem;">Buy-in e re-entry (rebuys de jogadores ativos não são afetados)</div>' +
+                        '</div>' +
+                        '<div>' +
+                            '<label class="inp-label">Reentradas e rebuys até nível</label>' +
+                            '<input id="edit-rebuy-ate" class="inp" type="number" min="0" placeholder="vazio = como hoje" value="' + ((Number(t.rebuyAte) || 0) > 0 ? Number(t.rebuyAte) : '') + '">' +
+                            '<div style="font-size:.65rem;color:#71717a;margin-top:.25rem;">Opcional. Preenchido: Entradas vale só p/ buy-in novo</div>' +
                         '</div>' +
                         '<div>' +
                             '<label class="inp-label">Add-on até nível</label>' +
@@ -30696,6 +30764,8 @@ async function _salvarEditarTorneio() {
     }
     const novoReentry = parseInt(document.getElementById('edit-reentry-ate').value);
     const novoAddonAte = parseInt(document.getElementById('edit-addon-ate').value);
+    const _elRbAte = document.getElementById('edit-rebuy-ate');
+    const novoRebuyAte = _elRbAte ? parseInt(_elRbAte.value) : NaN;  // vazio → NaN → sem trava própria
     const impCompra = document.getElementById('edit-imp-compra').checked;
     const impJackpot = document.getElementById('edit-imp-jackpot').checked;
     const impAssin = document.getElementById('edit-imp-assinatura').checked;
@@ -30840,6 +30910,7 @@ async function _salvarEditarTorneio() {
     t.nome = novoNome;
     t.reentryAte = (isNaN(novoReentry) || novoReentry < 0) ? (t.reentryAte || 0) : novoReentry;
     t.addonAte = (isNaN(novoAddonAte) || novoAddonAte < 0) ? (t.addonAte || 0) : novoAddonAte;
+    if (_elRbAte) t.rebuyAte = (isNaN(novoRebuyAte) || novoRebuyAte <= 0) ? 0 : novoRebuyAte;
     t.imprimirComprovanteCompra = impCompra;
     t.imprimirComprovanteJackpot = impJackpot;
     t.comprovanteAssinatura = impAssin;
@@ -30861,6 +30932,7 @@ async function _salvarEditarTorneio() {
             const payload = {
                 nome: t.nome,
                 reentry_ate: t.reentryAte,
+                rebuy_ate: (Number(t.rebuyAte) > 0) ? Number(t.rebuyAte) : null,
                 blinds: t.blinds,
                 imprimir_comprovante_compra: t.imprimirComprovanteCompra,
                 imprimir_comprovante_jackpot: t.imprimirComprovanteJackpot,
@@ -30914,7 +30986,7 @@ async function _salvarEditarTorneio() {
         try {
             logAudit('TORNEIO_EDITA', 'Editado: ' + t.nome, {
                 torneioId: t.id,
-                campos: ['nome', 'reentryAte', 'addonAte', 'blinds', 'flagsImpressao'],
+                campos: ['nome', 'reentryAte', 'rebuyAte', 'addonAte', 'blinds', 'flagsImpressao'],
             });
         } catch(_) {}
     }
@@ -32147,6 +32219,21 @@ function _tipoBloqueadoPorTrava(t, tipo) {
     // Antes: estrutura [N1..N10, BREAK, N11] com nivelAtual=10 (=BREAK) retornava 11 (errado!)
     // Agora: retorna 10 (correto — ainda na janela de compras do nível 10)
     const nivelAtual = _nivelHumano(t);
+
+    // TRAVA PRÓPRIA DE REENTRADAS/REBUYS (opcional — campo "Reentradas e rebuys até nível").
+    // Preenchida: re-entry, rebuy simples e rebuy duplo seguem ESTE nível, e "Entradas até
+    // nível" passa a valer só pro buy-in de jogador novo. Vazia (0/null): regra antiga, sem mudança.
+    // Só decide se a opção fica liberada — não mexe em valor, rake, staff nem fichas.
+    const _rbAte = Number(t.rebuyAte) || 0;
+    if (_rbAte > 0 && ['reentry', 'rebuy_simples', 'rebuy_duplo'].includes(tipo)) {
+        if (nivelAtual > _rbAte) {
+            return {
+                bloqueado: true,
+                motivo: `Reentradas e rebuys só até o nível ${_rbAte} (atual: ${nivelAtual})`
+            };
+        }
+        return { bloqueado: false, motivo: '' };
+    }
     
     // Entradas: a trava "Entradas até nível N" vale APENAS pra novos jogadores
     // (buy-in) e jogadores eliminados voltando (re-entry). Rebuys simples/duplo
@@ -33190,6 +33277,12 @@ async function _consumirTicketVoucher(tv, jogadorId, valorEntrada, torneioId, to
     return abatido;
 }
 
+// Passaporte: o jogador já comprou neste torneio? (1 passaporte por jogador por torneio)
+function _jogadorJaTemPassaporte(t, jid) {
+    if (!t || !jid) return false;
+    return (t.entries || []).some(e => String(e.jogadorId) === String(jid) && e.passaporte && e.passaporte.cobrado);
+}
+
 // Atualiza visibilidade do staff e valor total mostrado no modal
 function atualizarResumoEntrada() {
     const t = torneios[activeTorneioIdx];
@@ -33287,11 +33380,26 @@ function atualizarResumoEntrada() {
     const lblPassValor = document.getElementById('entrada-passaporte-valor-label');
     const lblPassFichas = document.getElementById('entrada-passaporte-fichas-label');
     let passaporte = 0;
-    if (t.passaporteAtivo && passWrap) {
+    // Passaporte só aparece quando as ações marcadas dão fichas de passaporte, e some
+    // (vira "já comprado") se o jogador já tem passaporte neste torneio. Evita cobrar
+    // R$ do passaporte num rebuy/add-on sem fichas, ou 2x no mesmo jogador.
+    const _jidPass = (document.getElementById('entrada-jogador') || {}).value || '';
+    const _fichasPassPrev = (t.passaporteAtivo && passWrap) ? _passaporteFichasAcoes(t, acoes) : 0;
+    const _jaTemPass = _jogadorJaTemPassaporte(t, _jidPass);
+    if (t.passaporteAtivo && passWrap && _jaTemPass) {
         passWrap.style.display = '';
+        if (cbPass) { cbPass.checked = false; cbPass.disabled = true; }
+        if (lblPassValor) lblPassValor.innerText = '';
+        if (lblPassFichas) lblPassFichas.innerHTML = '<span style="color:#a1a1aa">Já comprado neste torneio (1 por jogador)</span>';
+    } else if (t.passaporteAtivo && passWrap && _fichasPassPrev <= 0) {
+        passWrap.style.display = 'none';
+        if (cbPass) { cbPass.checked = false; cbPass.disabled = false; }
+    } else if (t.passaporteAtivo && passWrap) {
+        passWrap.style.display = '';
+        if (cbPass) cbPass.disabled = false;
         const valorPass = Number(t.passaporteValor) || 0;
         let fichasPassTotal = 0;
-        fichasPassTotal = _passaporteFichasAcoes(t, acoes);
+        fichasPassTotal = _fichasPassPrev;
         if (lblPassValor) lblPassValor.innerText = 'R$ ' + valorPass.toFixed(2).replace('.', ',');
         if (lblPassFichas) {
             // Aviso quando o passaporte não dá fichas para as ações marcadas (ex.: só vale no Add-on)
@@ -33306,7 +33414,7 @@ function atualizarResumoEntrada() {
         if (cbPass && cbPass.checked) passaporte = valorPass;
     } else if (passWrap) {
         passWrap.style.display = 'none';
-        if (cbPass) cbPass.checked = false;
+        if (cbPass) { cbPass.checked = false; cbPass.disabled = false; }
     }
 
     // Em V2 o staff já está dentro do valorBase — total = valorBase + extras (sem somar staff)
@@ -33598,7 +33706,9 @@ async function _registrarEntradasCombo(t, jid, acoes) {
 
     // Passaporte: 1 só, mas com fichas somadas conforme cada ação marcada
     const cbPass = document.getElementById('entrada-passaporte-comprar');
-    const passAtivo = t.passaporteAtivo && cbPass && cbPass.checked;
+    // Só cobra passaporte se as ações dão fichas e o jogador ainda não tem passaporte no torneio
+    const passAtivo = t.passaporteAtivo && cbPass && cbPass.checked
+        && _passaporteFichasAcoes(t, acoes) > 0 && !_jogadorJaTemPassaporte(t, jid);
     const passValor = passAtivo ? (Number(t.passaporteValor) || 0) : 0;
     let passFichasTotal = 0;
     if (passAtivo) {
@@ -34078,7 +34188,8 @@ async function _registrarEntradaImpl() {
     let passaporteCobrado = 0;
     let passaporteFichas = 0;
     const cbPass = document.getElementById('entrada-passaporte-comprar');
-    if (t.passaporteAtivo && cbPass && cbPass.checked) {
+    if (t.passaporteAtivo && cbPass && cbPass.checked
+        && _getPassaporteFichas(t, tipo) > 0 && !_jogadorJaTemPassaporte(t, jid)) {
         passaporteCobrado = Number(t.passaporteValor) || 0;
         passaporteFichas = _getPassaporteFichas(t, tipo);
     }
@@ -39241,6 +39352,8 @@ function openModal(id) {
             document.getElementById('t-reentry').value = config.torneios.reentryAte;
             document.getElementById('t-addon').value   = config.torneios.addonFichas;
         }
+        // Trava própria de reentradas/rebuys começa sempre vazia (= regra antiga)
+        { const elRbAte = document.getElementById('t-rebuy-ate'); if (elRbAte) elRbAte.value = ''; }
         // Travas do clube (Config → Torneios → Travas de compras) preenchem o Novo torneio.
         // Antes o "Add-on até nível" ficava sempre no valor fixo do HTML (6).
         try {
@@ -39272,6 +39385,14 @@ function openModal(id) {
 function closeModal(id) {
     document.getElementById(id).classList.remove('open');
 }
+
+// PROTEÇÃO: rodinha do mouse em cima de um campo numérico com foco mudava o valor sem
+// ninguém perceber (ex.: stack 15.000 virou 14.998). Agora o campo perde o foco e a
+// rodinha só rola a tela. Vale para todos os campos numéricos do sistema.
+document.addEventListener('wheel', function (e) {
+    const el = e.target;
+    if (el && el.tagName === 'INPUT' && el.type === 'number' && document.activeElement === el) el.blur();
+}, { passive: true, capture: true });
 
 // =====================================================================
 // MODAIS CUSTOMIZADOS — substituem confirm() e prompt() nativos
@@ -59222,7 +59343,7 @@ if (typeof localStorage !== 'undefined' && localStorage.getItem('ps_debug') === 
 <script src="/stackos-ranking.js?v=2" defer></script>
 <script src="/stackos-ranking-arte.js?v=2" defer></script>
 <script src="/stackos-pix.js?v=3" defer></script>
-<script src="/stackos-blinds-editor.js?v=3" defer></script>
+<script src="/stackos-blinds-editor.js?v=4" defer></script>
 <script src="/stackos-mesas.js?v=4" defer></script>
 <script src="/stackos-ajustes-torneio.js?v=3" defer></script>
 <script src="/stackos-jogadores-unificar.js?v=3" defer></script>
@@ -59438,7 +59559,9 @@ function atualizarComprovanteUI() {
     if (!elStatus) return;
     const reentry = parseInt((document.getElementById('t-reentry') || {}).value || 0);
     const addonNivel = parseInt((document.getElementById('t-addon-nivel') || {}).value || 0);
-    const entradas = reentry > 0 ? 'Entradas até N' + reentry : 'Sem trava entradas';
+    const rebuyAte = parseInt((document.getElementById('t-rebuy-ate') || {}).value || 0);
+    let entradas = reentry > 0 ? 'Entradas até N' + reentry : 'Sem trava entradas';
+    if (rebuyAte > 0) entradas = (reentry > 0 ? 'Buy-in até N' + reentry : 'Buy-in sem trava') + ' · Reentradas até N' + rebuyAte;
     const addonTxt = addonNivel > 0 ? 'Add-on até N' + addonNivel : 'Sem trava add-on';
     elStatus.textContent = entradas + ' · ' + addonTxt;
   };
@@ -59735,7 +59858,9 @@ function atualizarComprovanteUI() {
         + _rtStat('Buy-in', 'R$ ' + (t.buyin ?? 100))
         + _rtStat('Stack', (t.stack || 20000).toLocaleString('pt-BR'))
         + _rtStat('Nível', (t.tempoNivel || 15) + 'min')
-        + _rtStat('Re-entry', (t.reentryAte || 0) > 0 ? 'N' + t.reentryAte : '—', !(t.reentryAte > 0))
+        + ((Number(t.rebuyAte) || 0) > 0
+            ? _rtStat('Entradas', ((t.reentryAte || 0) > 0 ? 'N' + t.reentryAte : '—') + ' · RB N' + t.rebuyAte, false)
+            : _rtStat('Re-entry', (t.reentryAte || 0) > 0 ? 'N' + t.reentryAte : '—', !(t.reentryAte > 0)))
         + _rtStat('Duração', '~' + hh + 'h' + (mm ? mm + 'm' : ''))
         + '</div>'
         // Expanded features (only when selected)
@@ -59796,6 +59921,7 @@ function atualizarComprovanteUI() {
       stack: original.stack,
       tempoNivel: original.tempoNivel,
       reentryAte: original.reentryAte || 0,
+      rebuyAte: original.rebuyAte || 0,
       buyinFreeAteNivel: original.buyinFreeAteNivel,
       buyinPosFreeValor: original.buyinPosFreeValor || 0,
       bonusRegistroAtivo: !!original.bonusRegistroAtivo,

@@ -212,7 +212,12 @@ body.be-dragging,body.be-dragging *{cursor:grabbing!important}
             }
             if (live && i === 0 && ctx.verPassados && idxAtual > 0) tbl += `<div class="be-fold"><button data-fold="0">▾ Recolher níveis jogados</button></div>`;
             tbl += linha(r, i);
-            if (isN(r) && ate > 0 && nums[i] === ate) tbl += `<div class="be-lock">🔒 Entradas e reentradas encerram depois do nível ${ate}</div>`;
+            // Trava própria de reentradas/rebuys (opcional): mostra as duas linhas separadas
+            const rbAte = (typeof ctx.rebuyAte === 'function') ? (Number(ctx.rebuyAte()) || 0) : 0;
+            if (rbAte > 0 && rbAte !== ate) {
+                if (isN(r) && ate > 0 && nums[i] === ate) tbl += `<div class="be-lock">🔒 Buy-in de jogador novo encerra depois do nível ${ate}</div>`;
+                if (isN(r) && nums[i] === rbAte) tbl += `<div class="be-lock">🔒 Reentradas e rebuys encerram depois do nível ${rbAte}</div>`;
+            } else if (isN(r) && ate > 0 && nums[i] === ate) tbl += `<div class="be-lock">🔒 Entradas e reentradas encerram depois do nível ${ate}</div>`;
         });
 
         // resumo / alertas
@@ -539,6 +544,7 @@ body.be-dragging,body.be-dragging *{cursor:grabbing!important}
         setPadrao: (m) => { const el = document.getElementById('t-tempo'); if (el) { el.value = m; el.dispatchEvent(new Event('input', { bubbles: true })); } },
         stack: () => parseInt((document.getElementById('t-stack') || {}).value, 10) || 0,
         ateNivel: () => parseInt((document.getElementById('t-reentry') || {}).value, 10) || 0,
+        rebuyAte: () => parseInt((document.getElementById('t-rebuy-ate') || {}).value, 10) || 0,
         addon: () => (parseFloat((document.getElementById('t-addon-valor') || {}).value) || 0) > 0 || (parseInt((document.getElementById('t-addon-fichas') || {}).value, 10) || 0) > 0,
         idxAtual: () => -1, restanteSeg: () => 0, rodando: () => false,
         onChange: () => {
@@ -569,6 +575,7 @@ body.be-dragging,body.be-dragging *{cursor:grabbing!important}
         padrao: () => Number((ctxRod.torneio() || {}).tempoNivel) || 15,
         stack: () => Number((ctxRod.torneio() || {}).stack) || 0,
         ateNivel: () => Number((ctxRod.torneio() || {}).reentryAte) || 0,
+        rebuyAte: () => Number((ctxRod.torneio() || {}).rebuyAte) || 0,
         addon: () => { const t = ctxRod.torneio() || {}; return (Number(t.addonValor) || 0) > 0 || (Number(t.addonFichas) || 0) > 0; },
         idxAtual: () => Number((ctxRod.torneio() || {}).nivelAtual) || 0,
         restanteSeg: () => { const t = ctxRod.torneio() || {}; if (t.rodando && t.tempoAlvo && typeof _nowServidor === 'function') return Math.max(0, (Number(t.tempoAlvo) - _nowServidor()) / 1000); return Number(t.tempoRestante) || 0; },
