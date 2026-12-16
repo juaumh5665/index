@@ -1,7 +1,7 @@
 // ============================================================
 // CENTRAL DE AJUDA (manuais em vídeo) — StackOS
 // ------------------------------------------------------------
-// Opção do clube "central_ajuda" (padrão DESLIGADO).
+// Opção do clube "central_ajuda" (padrão LIGADO desde 16/12/2026; false = desligada).
 // Módulo isolado: cria o próprio item no menu e a própria página,
 // sem mexer em showPage nem em nenhuma outra tela.
 //  - Vídeos: tabela global ajuda_videos (só o super admin cadastra).
@@ -36,7 +36,9 @@
     const usuario = () => { try { return (typeof currentUser !== 'undefined' && currentUser) || null; } catch (_) { return null; } };
     const cliente = () => { try { return (typeof sb !== 'undefined' && sb) || window.sb || null; } catch (_) { return window.sb || null; } };
     const superAdmin = () => window._isSuperAdmin === true;
-    const flag = () => { try { const c = clube(); return !!(c && c.config && c.config[FLAG]); } catch (_) { return false; } };
+    // Padrão LIGADO para todos os clubes (inclusive novos). Só fica desligada no clube em que o
+    // super admin desligar (grava central_ajuda: false).
+    const flag = () => { try { const c = clube(); if (!c) return false; return !(c.config && c.config[FLAG] === false); } catch (_) { return false; } };
     const visivel = () => !!usuario() && !document.body.classList.contains('kiosk-dono') && (flag() || superAdmin());
     const toast = (m) => { try { showToast(m); } catch (_) {} };
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
