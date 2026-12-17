@@ -1,5 +1,5 @@
 // StackOS · página pública de uma trilha inteira da Central de Ajuda: /t/:trilha
-import { rpc, meta, pagina, HOST, TRILHAS, urlOk } from './_pagina.js';
+import { rpc, meta, pagina, HOST, TRILHAS, urlOk, imgAjuda } from './_pagina.js';
 
 export default async function handler(req, res) {
     const id = String((req.query && req.query.trilha) || '').toLowerCase();
@@ -11,7 +11,7 @@ export default async function handler(req, res) {
         titulo: `Trilha: ${nome}`,
         desc: `${vids.length} vídeos curtos do StackOS, em sequência. Começa por: ${vids[0].titulo}`,
         url: `${HOST}/t/${id}`,
-        img: HOST + vids[0].video_url.replace(/\.mp4$/i, '.jpg')
+        img: imgAjuda(vids[0].video_url)
     } : { titulo: 'Central de Ajuda', desc: 'Manuais em vídeo do StackOS', url: `${HOST}/t/`, img: '' });
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', ok ? 'public, s-maxage=600, stale-while-revalidate=86400' : 'no-store');

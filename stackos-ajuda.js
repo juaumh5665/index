@@ -481,7 +481,7 @@
             <div style="flex:999 1 520px;min-width:0;display:flex;flex-direction:column;">
                 <div style="position:relative;width:100%;aspect-ratio:16/9;background:#000;">
                     ${usaYt ? `<iframe src="${src}" title="${esc(v.titulo)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" style="position:absolute;inset:0;width:100%;height:100%;border:0;"></iframe>`
-                    : `<video id="ajuda-video" src="${esc(src)}" poster="${esc(capa(v))}" controls autoplay playsinline preload="metadata" title="${esc(v.titulo)}" style="position:absolute;inset:0;width:100%;height:100%;background:#000;">${vttDe(v) ? `<track kind="subtitles" srclang="pt-BR" label="Português" src="${esc(vttDe(v))}">` : ''}</video>`}
+                    : `<video id="ajuda-video" src="${esc(src)}" poster="${esc(capa(v))}" crossorigin="anonymous" controls autoplay playsinline preload="metadata" title="${esc(v.titulo)}" style="position:absolute;inset:0;width:100%;height:100%;background:#000;">${vttDe(v) ? `<track kind="subtitles" srclang="pt-BR" label="Português" src="${esc(vttDe(v))}">` : ''}</video>`}
                     <div id="aj-prox" style="display:none;position:absolute;right:1rem;bottom:4.2rem;width:min(300px,80%);background:rgba(17,17,19,.96);border:1px solid #3f3f46;border-radius:.75rem;padding:.8rem;flex-direction:column;gap:.5rem;"></div>
                 </div>
                 ${usaYt ? '' : `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;padding:.55rem 1.4rem;border-bottom:1px solid #1e1e23;">

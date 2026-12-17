@@ -3,6 +3,9 @@
 export const SUPABASE_URL = 'https://jvvgdkjohfomuafsafsx.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_W8TlRO__dGOD539G6-9oFQ_aavbH2MA';
 export const HOST = 'https://stackos.com.br';
+// Arquivos da Central (mp4/jpg/vtt) ficam no Storage do Supabase; /ajuda-videos/* no site redireciona pra cá
+export const ARQ_AJUDA = SUPABASE_URL + '/storage/v1/object/public/ajuda-videos/';
+export const imgAjuda = (u) => ARQ_AJUDA + String(u || '').replace(/^\/ajuda-videos\//, '').replace(/\.mp4$/i, '.jpg');
 export const TRILHAS = { dono: 'Dono e administração', caixa: 'Caixa e operação', floor: 'Floor e TV', torneio: 'Torneio por dentro', cash: 'Cash Game', convites: 'Convites', bar: 'Bar e Restaurante' };
 export const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const urlOk = (u) => /^\/ajuda-videos\/[A-Za-z0-9._-]+\.mp4$/.test(u || '');
@@ -111,7 +114,7 @@ h1{margin:0;font-size:clamp(20px,4vw,26px);font-weight:800;color:#fff;letter-spa
       ? '<aside class="lado"><h2>' + esc(P.nome) + '<span>' + (idx + 1) + ' de ' + lista.length + '</span></h2><ol>' + lista.map(function (x, i) { return '<li><button type="button" data-i="' + i + '" class="' + (i === idx ? 'on' : '') + '"><span class="t">' + String(i + 1).padStart(2, '0') + '</span><span class="x">' + esc(x.titulo) + (x.duracao ? ' <span style="color:#71717a;font-weight:600;font-size:12px">· ' + esc(x.duracao) + '</span>' : '') + '</span></button></li>'; }).join('') + '</ol></aside>'
       : (caps.length ? '<aside class="lado"><h2>Neste vídeo</h2><ol>' + caps.map(function (c) { return '<li><button type="button" data-s="' + seg(c.t) + '"><span class="t">' + esc(c.t) + '</span><span class="x">' + esc(c.txt) + '</span></button></li>'; }).join('') + '</ol></aside>' : '');
     el.innerHTML = '<div class="grade"><div>' +
-      '<div class="player"><video id="vid" src="' + esc(v.video_url) + '" poster="' + esc(v.video_url.replace(/\\.mp4$/, '.jpg')) + '" controls playsinline preload="metadata"><track kind="subtitles" srclang="pt-BR" label="Português" src="' + esc(vtt) + '"></video><div id="prox" class="prox" style="display:none"></div></div>' +
+      '<div class="player"><video id="vid" src="' + esc(v.video_url) + '" poster="' + esc(v.video_url.replace(/\\.mp4$/, '.jpg')) + '" crossorigin="anonymous" controls playsinline preload="metadata"><track kind="subtitles" srclang="pt-BR" label="Português" src="' + esc(vtt) + '"></video><div id="prox" class="prox" style="display:none"></div></div>' +
       '<div class="ctrl"><button type="button" id="cc" aria-pressed="' + cc + '">CC Legenda</button><span class="rot">Velocidade</span>' + [1, 1.25, 1.5].map(function (x) { return '<button type="button" data-vel="' + x + '" aria-pressed="' + (x === vel) + '">' + String(x).replace('.', ',') + 'x</button>'; }).join('') + '</div>' +
       '<div class="trilha">' + esc(P.tipo === 'trilha' ? P.nome + ' · ' + (idx + 1) + ' de ' + lista.length : (P.nomeTrilha || 'Manual em vídeo')) + (v.duracao ? ' · ' + esc(v.duracao) : '') + '</div>' +
       '<h1>' + esc(v.titulo) + '</h1>' + (v.descricao ? '<p class="desc">' + esc(v.descricao) + '</p>' : '') +
