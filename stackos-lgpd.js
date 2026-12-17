@@ -124,6 +124,7 @@
         const op = operador();
         txt += '\n' + line('=') + '\n';
         if (op.nome) txt += center('Operador: ' + op.nome) + '\n';
+        txt += center('StackOS · stackos.com.br') + '\n'; // marca do sistema (sempre)
         return txt;
     }
     function imprimir(jogadorNome, escolhas, quando) {
