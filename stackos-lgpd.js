@@ -51,6 +51,7 @@
             titulo: l.titulo || TITULO_PADRAO,
             texto: l.texto || TEXTO_PADRAO,
             regulamento: !!l.regulamento,
+            assinatura: l.assinatura !== false, // linha de assinatura no termo (padrão: sim)
             versao: Number(l.versao) || 1,
         };
     }
@@ -116,8 +117,10 @@
         txt += line('-') + '\n';
         const d = new Date(quando || Date.now());
         txt += 'Data: ' + d.toLocaleString('pt-BR') + ' · v' + k.versao + '\n';
-        txt += '\n\n\n' + '_'.repeat(col) + '\n';
-        txt += center('Assinatura do jogador') + '\n';
+        if (k.assinatura) {
+            txt += '\n\n\n' + '_'.repeat(col) + '\n';
+            txt += center('Assinatura do jogador') + '\n';
+        }
         const op = operador();
         txt += '\n' + line('=') + '\n';
         if (op.nome) txt += center('Operador: ' + op.nome) + '\n';
@@ -243,7 +246,7 @@
         const box = boxPara(p); if (!box) return;
         box.style.display = '';
         box.innerHTML = '<div class="lgpd-t"><i class="fa-solid fa-shield-halved"></i> Autorizações LGPD</div>' + htmlCaixinhas(p) +
-            '<div class="lgpd-h">O jogador pode aceitar uma e recusar a outra. Ao cadastrar, o termo sai na impressora para ele assinar.</div>';
+            '<div class="lgpd-h">O jogador pode aceitar uma e recusar a outra. Ao cadastrar, o termo sai na impressora' + (cfg().assinatura ? ' para ele assinar.' : '.') + '</div>';
     }
     async function renderEditar(jogadorId) {
         const box = boxPara('j'); if (!box) return;
@@ -370,6 +373,7 @@
             '<div style="font-size:.68rem;color:#71717a;margin-top:.3rem;line-height:1.5">Campos: {jogador} {clube} {razao_social} {cnpj} {email} {site} · <b>{autorizacoes}</b> = as escolhas marcadas. Linha com campo vazio não sai no termo. ' +
             '<a href="#" id="lgpd-cfg-restaurar" style="color:#67e8f9">Restaurar modelo</a></div></div>' +
             '<label style="display:flex;gap:.55rem;align-items:center;cursor:pointer;font-size:.82rem"><input type="checkbox" id="lgpd-cfg-reg" style="width:16px;height:16px;accent-color:#f5d572"> Incluir "ciente dos regulamentos das modalidades"</label>' +
+            '<label style="display:flex;gap:.55rem;align-items:flex-start;cursor:pointer;font-size:.82rem"><input type="checkbox" id="lgpd-cfg-ass" style="width:16px;height:16px;margin-top:2px;accent-color:#f5d572"><span>Linha de assinatura do jogador no termo<br><span style="font-size:.7rem;color:#71717a">Sem a assinatura, a prova do consentimento fica só no registro do sistema (data, hora, operador e texto aceito).</span></span></label>' +
             '<div><button type="button" class="lgpd-bt cy" id="lgpd-cfg-prev">Ver como sai o termo</button></div>' +
             '<pre id="lgpd-cfg-preview" style="display:none;background:#fff;color:#111;font-family:var(--font-mono),monospace;font-size:11px;line-height:1.45;padding:12px;border-radius:6px;max-width:340px;white-space:pre-wrap;margin:0"></pre>' +
             '<div style="font-size:.7rem;color:#71717a;line-height:1.5">O texto é um modelo. Vale o clube revisar com o advogado ou contador. Alterar título, texto ou a opção de regulamentos cria uma nova versão; cada aceite guarda o texto que o jogador assinou.</div>' +
@@ -378,7 +382,7 @@
         const ref = document.getElementById('cfg-jogadores-cadastros');
         if (ref) ref.insertAdjacentElement('afterend', card); else aba.insertBefore(card, aba.firstChild);
         const cb = card.querySelector('#lgpd-cfg-ativo'), campos = card.querySelector('#lgpd-cfg-campos');
-        cb.checked = k.ativo; card.querySelector('#lgpd-cfg-reg').checked = k.regulamento;
+        cb.checked = k.ativo; card.querySelector('#lgpd-cfg-reg').checked = k.regulamento; card.querySelector('#lgpd-cfg-ass').checked = k.assinatura;
         const st = () => { const e = card.querySelector('#lgpd-cfg-st'); e.textContent = cb.checked ? 'LIGADO' : 'DESLIGADO'; e.style.background = cb.checked ? 'rgba(34,197,94,.15)' : '#27272a'; e.style.color = cb.checked ? '#86efac' : '#a1a1aa'; campos.style.opacity = cb.checked ? '1' : '.55'; };
         st(); cb.addEventListener('change', st);
         card.querySelector('#lgpd-cfg-restaurar').onclick = (e) => { e.preventDefault(); card.querySelector('#lgpd-cfg-texto').value = TEXTO_PADRAO; card.querySelector('#lgpd-cfg-titulo').value = TITULO_PADRAO; };
@@ -391,6 +395,7 @@
             titulo: card.querySelector('#lgpd-cfg-titulo').value.trim() || TITULO_PADRAO,
             texto: card.querySelector('#lgpd-cfg-texto').value.trim() || TEXTO_PADRAO,
             regulamento: card.querySelector('#lgpd-cfg-reg').checked,
+            assinatura: card.querySelector('#lgpd-cfg-ass').checked,
         });
         card.querySelector('#lgpd-cfg-prev').onclick = () => {
             const c0 = clube(); if (!c0) return;
