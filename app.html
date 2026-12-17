@@ -10066,7 +10066,28 @@ function _saveDataInner() {
 // pelo nº de ativos do momento e depois entrou jogador novo (inscrição tardia) ou alguém voltou
 // por re-entry — antes isso gerava posição repetida e faltava a última. Só torneios em andamento;
 // resultado determinístico (mesmo em várias máquinas). Não mexe em entradas, prêmio nem caixa.
+// Remove eliminações repetidas (mesmo id, ou o mesmo jogador eliminado 2x ao mesmo tempo).
+// Uma cópia repetida na memória fazia o envio inteiro falhar no banco e empurrava as
+// posições de todos os eliminados seguintes (incidente Royal 16/12/2026). Mantém a 1ª ocorrência.
+function _dedupEliminados(t) {
+    if (!t || !Array.isArray(t.eliminados) || t.eliminados.length < 2) return false;
+    const vistosId = new Set(), vistosJog = new Set(), limpa = [];
+    for (const e of t.eliminados) {
+        if (!e) continue;
+        const kId = e.id ? String(e.id) : null, kJog = String(e.jogadorId);
+        if ((kId && vistosId.has(kId)) || vistosJog.has(kJog)) continue;
+        if (kId) vistosId.add(kId); vistosJog.add(kJog); limpa.push(e);
+    }
+    if (limpa.length === t.eliminados.length) return false;
+    const n = t.eliminados.length - limpa.length;
+    t.eliminados = limpa;
+    console.warn('[ELIM-DUP] ' + n + ' eliminação(ões) repetida(s) removida(s) da memória · torneio ' + t.id, new Error('origem').stack);
+    try { if (typeof logAudit === 'function') logAudit('SYNC_DIAG', 'Eliminação repetida removida da memória (' + n + ')', { torneioId: t.id, removidas: n }); } catch (_) {}
+    return true;
+}
+
 function _normalizarPosicoesEliminados(t) {
+    try { _dedupEliminados(t); } catch (_) {}
     if (!t || !Array.isArray(t.eliminados) || !t.eliminados.length || !Array.isArray(t.entries)) return false;
     const n = new Set(t.entries.filter(e => e && e.tipo !== 'addon').map(e => String(e.jogadorId))).size;
     const lista = t.eliminados.filter(Boolean);
@@ -11042,20 +11063,20 @@ async function _sincronizarPendenciasOffline() {
                         try {
                             // Entries (buy-ins, rebuys, addons...)
                             if (t.entries && t.entries.length) {
-                                const rows = t.entries.map(e => _entryToDbOffline(e, t.id, cid));
+                                const rows = _dedupRowsPorId(t.entries.map(e => _entryToDbOffline(e, t.id, cid)), 'torneio_entries');
                                 const { error } = await sb.from('torneio_entries').upsert(rows);
                                 if (error) console.warn('[OFFLINE-QUEUE] entries ' + t.id + ':', error.message);
                                 else console.log('[OFFLINE-QUEUE] ✅ ' + rows.length + ' entry(s) torneio ' + (t.nome || t.id));
                             }
                             // Eliminados
                             if (t.eliminados && t.eliminados.length) {
-                                const rows = t.eliminados.map(e => _eliminadoToDbOffline(e, t.id, cid));
+                                const rows = _dedupRowsPorId(t.eliminados.map(e => _eliminadoToDbOffline(e, t.id, cid)), 'torneio_eliminados');
                                 const { error } = await sb.from('torneio_eliminados').upsert(rows);
                                 if (error) console.warn('[OFFLINE-QUEUE] eliminados ' + t.id + ':', error.message);
                             }
                             // Jackpot compras
                             if (t.jackpotCompras && t.jackpotCompras.length) {
-                                const rows = t.jackpotCompras.map(j => _jackpotToDbOffline(j, t.id, cid));
+                                const rows = _dedupRowsPorId(t.jackpotCompras.map(j => _jackpotToDbOffline(j, t.id, cid)), 'torneio_jackpot_compras');
                                 const { error } = await sb.from('torneio_jackpot_compras').upsert(rows);
                                 if (error) console.warn('[OFFLINE-QUEUE] jackpot ' + t.id + ':', error.message);
                             }
@@ -11241,8 +11262,21 @@ function _syncDeveFull() {
     if (!_syncLastFullTs)  return true;
     return (Date.now() - _syncLastFullTs) >= _SYNC_FULL_INTERVAL_MS;
 }
+// Junta linhas repetidas (mesmo id) num envio: o banco recusa o pacote INTEIRO quando a
+// mesma linha aparece 2x ("ON CONFLICT DO UPDATE command cannot affect row a second time").
+function _dedupRowsPorId(rows, tabela) {
+    if (!Array.isArray(rows) || rows.length < 2) return rows;
+    const pos = new Map();
+    rows.forEach((r, i) => { if (r && r.id != null) pos.set(String(r.id), i); });
+    if (pos.size === rows.filter(r => r && r.id != null).length) return rows;
+    const out = rows.filter((r, i) => !(r && r.id != null) || pos.get(String(r.id)) === i);
+    console.warn('[SYNC:DUP] ' + tabela + ': ' + (rows.length - out.length) + ' linha(s) repetida(s) removida(s) do envio');
+    return out;
+}
+
 async function _syncUpsertDiff(rows, tabela, snapshotKey, opts) {
     opts = opts || {};
+    rows = _dedupRowsPorId(rows, tabela);
     const isFull = !!opts.forcarFull;
     const snap = _syncSnapshots[snapshotKey];
     const upsertOpts = opts.upsertOpts;
@@ -12100,7 +12134,9 @@ async function _processarMudancaRealtime(tipo, payload) {
                         const _mesclar = (doBanco, local) => {
                             const ids = new Set((doBanco || []).map(x => String(x.id)));
                             const pend = (local || []).filter(x => x && !ids.has(String(x.id)) && Number(x.ts) >= _rec);
-                            return [...(doBanco || []), ...pend];
+                            // nunca devolve o mesmo id 2x (proteção contra cópia repetida na memória)
+                            const vistos = new Set();
+                            return [...(doBanco || []), ...pend].filter(x => { const k = String(x && x.id); if (vistos.has(k)) return false; vistos.add(k); return true; });
                         };
                         // Torneio mudado em outra máquina: relógio/nível/status vêm do banco
                         const _localMaisNovo = (Number(_loc.relogioTs) || 0) > (Number(t.relogioTs) || 0);
