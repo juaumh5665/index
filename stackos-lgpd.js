@@ -24,17 +24,23 @@
     const nomeJog = (id) => { try { const j = (jogadores || []).find(x => x && x.id === id); return j ? j.nome : ''; } catch (_) { return ''; } };
 
     const TEXTO_PADRAO =
+        'Eu, {jogador}, ao me cadastrar no {clube}, fui informado(a) de que meus dados serão tratados por {razao_social}, CNPJ {cnpj}, conforme a LGPD (Lei 13.709/2018), e escolho:\n' +
+        '{autorizacoes}\n' +
+        'Posso revogar a qualquer momento pelo e-mail {email} ou pelo canal em que receber a comunicação.\n' +
+        'Privacidade: {site}';
+    // Texto padrão da 1ª versão (mais longo). Clube que nunca editou passa a usar o enxuto.
+    const TEXTO_PADRAO_V1 =
         'Ao realizar meu cadastro no {clube}, eu, {jogador}, declaro ter sido informado(a) de que meus dados pessoais serão tratados por {razao_social}, CNPJ {cnpj}, conforme a Lei Geral de Proteção de Dados (Lei 13.709/2018), e faço as seguintes escolhas:\n' +
         '{autorizacoes}\n' +
         'Posso revogar estas autorizações a qualquer momento, pelo e-mail {email} ou pelo próprio canal em que receber a comunicação.\n' +
         'Política de Privacidade: {site}';
     const TITULO_PADRAO = 'TERMO DE CONSENTIMENTO LGPD';
     const ITENS = {
-        imagem: ['AUTORIZO, de forma gratuita, o uso da minha imagem, nome e voz registrados nos torneios e eventos do clube, em transmissões, redes sociais, site e materiais de divulgação.',
+        imagem: ['AUTORIZO, de forma gratuita, o uso da minha imagem, nome e voz em torneios, eventos, transmissões, redes sociais, site e divulgação do clube.',
                  'NÃO AUTORIZO o uso da minha imagem, nome e voz.'],
-        divulgacao: ['AUTORIZO receber informações sobre torneios, eventos e promoções do clube por telefone, WhatsApp ou e-mail.',
-                     'NÃO AUTORIZO receber divulgação do clube.'],
-        regulamento: ['DECLARO estar ciente dos regulamentos das modalidades do clube, concordando com suas cláusulas e disposições.',
+        divulgacao: ['AUTORIZO receber divulgação de torneios, eventos e promoções por telefone, WhatsApp ou e-mail.',
+                     'NÃO AUTORIZO receber divulgação.'],
+        regulamento: ['ESTOU CIENTE dos regulamentos das modalidades do clube e concordo com eles.',
                       'Ciência dos regulamentos: não declarada.'],
     };
 
@@ -49,7 +55,7 @@
             email: l.email || '',
             site: l.site || '',
             titulo: l.titulo || TITULO_PADRAO,
-            texto: l.texto || TEXTO_PADRAO,
+            texto: (!l.texto || l.texto === TEXTO_PADRAO_V1) ? TEXTO_PADRAO : l.texto,
             regulamento: !!l.regulamento,
             assinatura: l.assinatura !== false, // linha de assinatura no termo (padrão: sim)
             versao: Number(l.versao) || 1,
@@ -105,28 +111,28 @@
         const col = (typeof _printColWidth === 'function') ? _printColWidth() : 32;
         const center = (t) => (typeof _printCenter === 'function') ? _printCenter(t, col) : t;
         const line = (ch) => (typeof _printLine === 'function') ? _printLine(ch, col) : ch.repeat(col);
-        const k = cfg();
-        let txt = (typeof _printHeaderCfg === 'function') ? _printHeaderCfg() : '';
+        const k = cfg(), c = clube() || {};
+        // Cabeçalho enxuto: só o nome do clube (o CNPJ já está no texto do termo)
+        let txt = '';
+        if (c.nome) quebrar(String(c.nome).toUpperCase(), col).forEach(l => { txt += center(l) + '\n'; });
         quebrar(k.titulo || TITULO_PADRAO, col).forEach(l => { txt += center(l) + '\n'; });
         txt += line('-') + '\n';
-        textoTermo(jogadorNome, escolhas).forEach((par, i) => {
+        textoTermo(jogadorNome, escolhas).forEach(par => {
             const item = /^\[( |X)\] /.test(par);
             quebrar(par, col, item ? 4 : 0).forEach(l => { txt += l + '\n'; });
-            txt += '\n';
         });
-        txt += line('-') + '\n';
-        const d = new Date(quando || Date.now());
-        txt += 'Data: ' + d.toLocaleString('pt-BR') + ' · v' + k.versao + '\n';
         if (k.assinatura) {
-            txt += '\n\n\n' + '_'.repeat(col) + '\n';
+            txt += '\n\n' + '_'.repeat(col) + '\n';
             txt += center('Assinatura do jogador') + '\n';
         }
-        const op = operador();
-        txt += '\n' + line('=') + '\n';
-        if (op.nome) txt += center('Operador: ' + op.nome) + '\n';
+        const d = new Date(quando || Date.now()), op = operador();
+        const dt = d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '');
+        txt += line('-') + '\n';
+        txt += center(dt + ' · v' + k.versao + (op.nome ? ' · ' + String(op.nome).split(' ')[0] : '')) + '\n';
         txt += center('StackOS · stackos.com.br') + '\n'; // marca do sistema (sempre)
         return txt;
     }
+
     function imprimir(jogadorNome, escolhas, quando) {
         const txt = textoImpresso(jogadorNome, escolhas, quando);
         const liberado = (typeof window.hasFeature === 'function') ? window.hasFeature('impressao_termica') : true;
