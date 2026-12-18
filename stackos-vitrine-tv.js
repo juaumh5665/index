@@ -111,6 +111,17 @@
     '.vt-card .t{font-size:calc(var(--u)*12);line-height:1;margin:calc(var(--u)*1) 0;color:var(--vt-txt)}' +
     '.vt-card .g{font-size:calc(var(--u)*6.2);color:var(--vt-dest)}' +
     '.vt-card .i{font-family:Inter,Manrope,sans-serif;font-weight:700;font-size:calc(var(--u)*2.7);opacity:.88;margin-top:calc(var(--u)*1.3);white-space:pre-line}' +
+    /* parceiro com imagem: imagem inteira de um lado, texto do outro */
+    '.vt-card.ci{flex-direction:row;gap:calc(var(--u)*3);padding:calc(var(--u)*2.4);text-align:left;min-height:0}' +
+    '.vt-card.ci .bg{filter:blur(calc(var(--u)*3));opacity:.28;transform:scale(1.15)}' +
+    '.vt-card.ci .im{flex:1 1 55%;min-width:0;height:100%;display:flex;align-items:center;justify-content:center}' +
+    '.vt-card.ci .im img{max-width:100%;max-height:100%;object-fit:contain;border-radius:calc(var(--u)*1.2);box-shadow:0 calc(var(--u)*1) calc(var(--u)*4) rgba(0,0,0,.55)}' +
+    '.vt-card.ci .tx{flex:1 1 45%;min-width:0;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;overflow:hidden;padding-top:calc(var(--u)*4)}' +
+    '.vt-card.ci .t{font-size:calc(var(--u)*8.5);overflow-wrap:anywhere}' +
+    '.vt-card.ci .g{font-size:calc(var(--u)*5)}' +
+    '.vt-card.ci .p{letter-spacing:.25em;font-size:calc(var(--u)*2.6)}' +
+    '.vt-card.ci .i{font-size:calc(var(--u)*3.4)}' +
+    '.vt-card.so-img .im{flex:1 1 100%}' +
     '.vt-selo{position:absolute;top:calc(var(--u)*2.4);right:calc(var(--u)*2.4);font-family:Inter,Manrope,sans-serif;font-weight:800;font-size:calc(var(--u)*1.6);letter-spacing:.2em;background:rgba(255,255,255,.14);border-radius:99px;padding:calc(var(--u)*.7) calc(var(--u)*1.6)}' +
     /* flyer */
     '.vt-fly{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}' +
@@ -176,12 +187,18 @@
                 return '<div class="vt-lg"><img src="' + esc(p.logo_url) + '" alt="">' + (p.nome ? '<span>' + esc(p.nome) + '</span>' : '') + '</div>';
             }).join('') + '</div>';
         } else if (t === 'parceiro') {
-            corpo = '<div class="vt-card">' + (urlOk(s.imagem) ? '<div class="bg" style="background-image:url(\'' + esc(urlOk(s.imagem)) + '\')"></div>' : '') +
-                '<div class="vt-selo">PARCEIRO</div>' +
-                (s.chamada ? '<div class="p">' + esc(String(s.chamada).toUpperCase()) + '</div>' : '') +
+            var imgP = urlOk(s.imagem);
+            var txP = (s.chamada ? '<div class="p">' + esc(String(s.chamada).toUpperCase()) + '</div>' : '') +
                 (s.nome ? '<div class="t">' + esc(String(s.nome).toUpperCase()) + '</div>' : '') +
                 (s.destaque ? '<div class="g">' + esc(String(s.destaque).toUpperCase()) + '</div>' : '') +
-                (s.info ? '<div class="i">' + esc(s.info) + '</div>' : '') + '</div>' + qrBox(s.qr_link, s.qr_texto);
+                (s.info ? '<div class="i">' + esc(s.info) + '</div>' : '');
+            if (imgP) {
+                corpo = '<div class="vt-card ci' + (txP ? '' : ' so-img') + '"><div class="bg" style="background-image:url(\'' + esc(imgP) + '\')"></div>' +
+                    '<div class="vt-selo">PARCEIRO</div><div class="im"><img src="' + esc(imgP) + '" alt=""></div>' +
+                    (txP ? '<div class="tx">' + txP + '</div>' : '') + '</div>' + qrBox(s.qr_link, s.qr_texto);
+            } else {
+                corpo = '<div class="vt-card"><div class="vt-selo">PARCEIRO</div>' + txP + '</div>' + qrBox(s.qr_link, s.qr_texto);
+            }
         } else if (t === 'flyer') {
             corpo = '<div class="vt-fly"><img src="' + esc(urlOk(s.imagem)) + '" alt=""></div>' + qrBox(s.qr_link, s.qr_texto);
         } else if (t === 'qr') {
