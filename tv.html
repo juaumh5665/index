@@ -3086,13 +3086,17 @@ function montarCarouselPremiacao(d) {
             window.sb.rpc('tv_vitrine', { p_clube_id: window.pubState.clubeId, p_token: window.pubState.token }).then(function (r) {
                 _vit.carregando = false; _vit.pubEm = Date.now();
                 var d = r && r.data;
+                var antes = JSON.stringify(_vit.pub);
                 _vit.pub = (d && !d.erro && d.ativo) ? d : null;
+                // A TV pode já estar no intervalo (e parada, ex. em pausa): redesenha com a configuração que chegou
+                if (antes !== JSON.stringify(_vit.pub) && _vit.ultimoD) { try { _bsVitrine(_vit.ultimoD); } catch (_) {} }
             }, function () { _vit.carregando = false; _vit.pubEm = Date.now(); });
         } catch (_) { _vit.carregando = false; }
     }
     function _bsVitrine(d) {
         var bs = document.getElementById('break-screen'), host = document.getElementById('bs-vitrine');
         if (!bs || !host) return;
+        _vit.ultimoD = d;
         if (window._ehTvPublica) _vitCarregarPub(false);
         var cfg = d ? (window._ehTvPublica ? _vit.pub : d.vitrine) : null;
         if (!d || !cfg || !cfg.ativo || !window.StackVitrineTV) {
