@@ -4420,6 +4420,7 @@ document.addEventListener('DOMContentLoaded', function(){
                     <button class="tab-btn"        id="cfgtab-btn-tv"          onclick="switchConfigTab('cfg-tv', this); renderConfigTV();"><i class="fa-solid fa-tv"></i> TV Pública</button>
                     <button class="tab-btn"        id="cfgtab-btn-somtv"       onclick="switchConfigTab('cfg-somtv', this); renderConfigSomTv();"><i class="fa-solid fa-volume-high"></i> Som da TV</button>
                     <button class="tab-btn feature-gated"        id="cfgtab-btn-patrocinadores" data-feature="patrocinadores_tv" data-feature-label="Patrocinadores na tela de Break" onclick="switchConfigTab('cfg-patrocinadores', this); renderConfigPatrocinadores();"><i class="fa-solid fa-handshake"></i> Patrocinadores</button>
+                    <button class="tab-btn"        id="cfgtab-btn-vitrine"     onclick="switchConfigTab('cfg-vitrine', this); if (window.StackVitrine) StackVitrine.render();"><i class="fa-solid fa-store"></i> Vitrine do Intervalo</button>
                 </div>
 
                 <!-- ABA: CLUBE -->
@@ -5145,6 +5146,9 @@ document.addEventListener('DOMContentLoaded', function(){
                         </div>
                     </div>
                 </div>
+
+                <!-- Vitrine do Intervalo (stackos-vitrine.js) -->
+                <div id="cfg-vitrine" class="configtab-content" style="display:none;"><div id="cfg-vitrine-root"></div></div>
 
                 <div id="cfg-patrocinadores" class="configtab-content" style="display:none;">
                     <div style="margin-bottom:1.5rem;display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:1rem;">
@@ -35030,6 +35034,7 @@ function updateTV(idx) {
         // Aviso de eliminação na TV (opção do clube, padrão desligado) — só leitura
         torneioId: t.id,
         avisoEliminacao: !!(sbClube && sbClube.config && sbClube.config.tv_aviso_eliminacao),
+        vitrine: (window.StackVitrine ? window.StackVitrine.payload() : null),   // Vitrine do Intervalo (só aparência)
         eliminacoesRecentes: (t.eliminados || []).slice().sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0)).slice(0, 8).map(e => {
             const o = { id: e.id || (e.jogadorId + '-' + e.posicao), nome: getJogadorNome(e.jogadorId), posicao: e.posicao, ts: Number(e.ts) || 0 };
             if (Number(e.posicao) === 2) { try { const v = getVencedorTorneio(t); if (v) o.campeao = getJogadorNome(v); } catch (_) {} }
@@ -59485,6 +59490,8 @@ if (typeof localStorage !== 'undefined' && localStorage.getItem('ps_debug') === 
 <script src="/stackos-modo-privado.js?v=1" defer></script>
 <script src="/stackos-passaporte.js?v=1" defer></script>
 <script src="/stackos-lgpd.js?v=4" defer></script>
+<script src="/stackos-vitrine-tv.js?v=1" charset="utf-8" defer></script>
+<script src="/stackos-vitrine.js?v=1" charset="utf-8" defer></script>
 <script src="/stackos-ajuda.js?v=10" defer></script>
 <script src="/tv-som.js"></script>
 <style>
