@@ -273,7 +273,7 @@
             el: raiz,
             config: function (c) { cfg = c || {}; aplicarVisual(); montarLista(); },
             dados: function (d) { dados = Object.assign({}, dados, d || {}); pintarColuna(); montarLista(); },
-            timer: function (txt) { campo('timer', esc(txt || '--:--')); },
+            timer: function (txt) { dados.timer = txt; campo('timer', esc(txt || '--:--')); },
             ir: function (i) { if (!lista.length) return; idx = ((i % lista.length) + lista.length) % lista.length; mostrar(idx, false); },
             total: function () { return lista.length; },
             atual: function () { return idx; },

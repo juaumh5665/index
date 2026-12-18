@@ -3089,14 +3089,14 @@ function montarCarouselPremiacao(d) {
                 var antes = JSON.stringify(_vit.pub);
                 _vit.pub = (d && !d.erro && d.ativo) ? d : null;
                 // A TV pode já estar no intervalo (e parada, ex. em pausa): redesenha com a configuração que chegou
-                if (antes !== JSON.stringify(_vit.pub) && _vit.ultimoD) { try { _bsVitrine(_vit.ultimoD); } catch (_) {} }
+                if (antes !== JSON.stringify(_vit.pub) && _vit.ultimoD) { try { _bsVitrine(_vit.ultimoD, true); } catch (_) {} }
             }, function () { _vit.carregando = false; _vit.pubEm = Date.now(); });
         } catch (_) { _vit.carregando = false; }
     }
-    function _bsVitrine(d) {
+    function _bsVitrine(d, semTimer) {
         var bs = document.getElementById('break-screen'), host = document.getElementById('bs-vitrine');
         if (!bs || !host) return;
-        _vit.ultimoD = d;
+        if (!semTimer) _vit.ultimoD = d;
         if (window._ehTvPublica) _vitCarregarPub(false);
         var cfg = d ? (window._ehTvPublica ? _vit.pub : d.vitrine) : null;
         if (!d || !cfg || !cfg.ativo || !window.StackVitrineTV) {
@@ -3114,15 +3114,31 @@ function montarCarouselPremiacao(d) {
         var j = JSON.stringify(cfg);
         if (j !== _vit.cfgJson) { _vit.cfgJson = j; _vit.ctrl.config(cfg); }
         var nb = String(d.nextBlinds || ''), m = /^(.*?)\s*\(ante\s*(.+)\)\s*$/i.exec(nb);
-        var pats = Array.isArray(d.patrocinadores) ? d.patrocinadores : ((window._bsPatrocinadoresCache && window._bsPatrocinadoresCache.lista) || []);
-        _vit.ctrl.dados({
+        // Patrocinadores: popup recebe no payload; TV pública busca depois (cache). Usa a lista que tiver logos.
+        var cache = (window._bsPatrocinadoresCache && window._bsPatrocinadoresCache.lista) || [];
+        var pats = (Array.isArray(d.patrocinadores) && d.patrocinadores.length) ? d.patrocinadores : cache;
+        var dd = {
             timer: window._ehTvPublica ? (document.getElementById('break-timer') || {}).textContent : d.timer,
             prox: m ? m[1] : nb, proxAnte: m ? m[2] : '',
             jogadores: (d.players != null && d.totalEntries != null) ? (d.players + ' DE ' + d.totalEntries) : '',
             chipcount: d.chipCount || '', media: d.avg || '',
             patrocinadores: pats, clubeLogo: d.clubeLogo || ''
-        });
+        };
+        if (semTimer) delete dd.timer;   // re-checagem periódica: o relógio é mantido pelo #break-timer
+        _vit.ctrl.dados(dd);
     }
+    // Mantém a vitrine em dia mesmo quando a TV não redesenha (ex.: torneio em pausa):
+    // relógio segue o #break-timer a cada segundo; patrocinadores/slides re-checados a cada 3 s.
+    var _vitTick = 0;
+    setInterval(function () {
+        try {
+            var bs = document.getElementById('break-screen');
+            if (!_vit.ctrl || !bs || !bs.classList.contains('bs-vitrine-on')) return;
+            var bt = document.getElementById('break-timer');
+            if (bt) _vit.ctrl.timer(bt.textContent);
+            if (++_vitTick % 3 === 0 && _vit.ultimoD) _bsVitrine(_vit.ultimoD, true);
+        } catch (_) {}
+    }, 1000);
     // TV pública: já deixa a configuração carregada antes do primeiro intervalo
     setTimeout(function () { try { _vitCarregarPub(true); } catch (_) {} }, 4000);
     setInterval(function () { try { _vitCarregarPub(false); } catch (_) {} }, 120000);
@@ -3198,6 +3214,7 @@ function montarCarouselPremiacao(d) {
             }) : [];
             console.log('[BS-PATR] ✅ Resposta:', lista.length, 'patrocinadores ativos:', lista);
             window._bsPatrocinadoresCache = { clubeId, lista: lista };
+            try { if (_vit.ultimoD) _bsVitrine(_vit.ultimoD, true); } catch (_) {}   // vitrine pega as logos que acabaram de chegar
             _bsRenderCarrossel(lista);
         } catch (e) {
             console.warn('[bs-patrocinadores]', e.message || e);
@@ -4885,5 +4902,5 @@ function montarCarouselPremiacao(d) {
     window._pwVarianteSync = function () { desenhar(true); marcarPremio(); };
 })();
 </script>
-<script src="/stackos-vitrine-tv.js?v=1" charset="utf-8"></script>
+<script src="/stackos-vitrine-tv.js?v=2" charset="utf-8"></script>
 </body></html>
