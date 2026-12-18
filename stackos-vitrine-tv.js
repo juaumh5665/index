@@ -99,9 +99,9 @@
     '.vt-inf .d{font-family:Inter,Manrope,sans-serif;font-weight:700;font-size:calc(var(--u)*2.15);opacity:.75;margin-top:calc(var(--u)*.4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
     '.vt-gtd{text-align:right;flex:none}.vt-gtd span{display:block;font-family:Inter,Manrope,sans-serif;font-weight:800;font-size:calc(var(--u)*1.6);opacity:.6;letter-spacing:.2em}.vt-gtd b{font-weight:400;font-size:calc(var(--u)*4.4);color:var(--vt-dest)}' +
     /* apoio */
-    '.vt-sp{flex:1;display:grid;gap:calc(var(--u)*2.2);align-content:center}' +
-    '.vt-lg{background:rgba(255,255,255,.06);border:calc(var(--u)*.2) solid rgba(255,255,255,.12);border-radius:calc(var(--u)*1.8);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:calc(var(--u)*2);min-height:0}' +
-    '.vt-lg img{max-width:100%;max-height:100%;object-fit:contain;flex:1;min-height:0}' +
+    '.vt-sp{flex:1;min-height:0;height:100%;display:grid;gap:calc(var(--u)*2.2);align-content:stretch}' +
+    '.vt-lg{background:rgba(255,255,255,.06);border:calc(var(--u)*.2) solid rgba(255,255,255,.12);border-radius:calc(var(--u)*1.8);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:calc(var(--u)*2);min-height:0;min-width:0;overflow:hidden}' +
+    '.vt-lg img{display:block;width:100%;flex:1 1 0;min-height:0;height:0;object-fit:contain}' +
     '.vt-lg span{font-family:Inter,Manrope,sans-serif;font-weight:800;font-size:calc(var(--u)*2);opacity:.8;margin-top:calc(var(--u)*.8);text-align:center}' +
     /* parceiro / texto */
     '.vt-card{position:relative;flex:1;border-radius:calc(var(--u)*2);overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:calc(var(--u)*3);border:calc(var(--u)*.25) solid rgba(255,255,255,.15);background:linear-gradient(160deg,rgba(255,255,255,.1),rgba(0,0,0,.35))}' +
@@ -172,7 +172,7 @@
             }).join('') + '</div>';
         } else if (t === 'apoio') {
             var n = v.ps.length, cols = n === 1 ? 1 : n === 2 ? 2 : n === 4 ? 2 : 3, linhas = Math.ceil(n / cols);
-            corpo = '<div class="vt-sp" style="grid-template-columns:repeat(' + cols + ',1fr);grid-template-rows:repeat(' + linhas + ',1fr)">' + v.ps.map(function (p) {
+            corpo = '<div class="vt-sp" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr));grid-template-rows:repeat(' + linhas + ',minmax(0,1fr))">' + v.ps.map(function (p) {
                 return '<div class="vt-lg"><img src="' + esc(p.logo_url) + '" alt="">' + (p.nome ? '<span>' + esc(p.nome) + '</span>' : '') + '</div>';
             }).join('') + '</div>';
         } else if (t === 'parceiro') {
