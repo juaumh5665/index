@@ -3,7 +3,7 @@
     <title>StackOS TV</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Space+Mono:wght@700&family=JetBrains+Mono:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&family=IBM+Plex+Mono:wght@400;500;600;700&family=Roboto+Mono:wght@400;500;600;700&family=Anton&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Space+Mono:wght@700&family=JetBrains+Mono:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&family=IBM+Plex+Mono:wght@400;500;600;700&family=Roboto+Mono:wght@400;500;600;700&family=Anton&family=Archivo+Black&display=swap" rel="stylesheet">
     <script>
     // Aplica fonte ANTES do CSS renderizar (lê do localStorage compartilhado com app principal)
     (function(){
@@ -1192,6 +1192,188 @@
         body.pw-arena .pw-spotlight-value { font-family:var(--ar-font); font-weight:400; color:var(--ar-val); letter-spacing:.01em; text-shadow:none; font-size:min(3.2vw, 5.6vh); }
         body.pw-arena .pw-spotlight-dots .dot.active { background:var(--ar-dest); }
 
+        /* ═══════════════════════════════════════════════════════════
+           LAYOUTS PLACAR e BROADCAST — mesma tela/dados do Pro Live.
+           Só valem com body.pw-placar / body.pw-broadcast. Reaproveitam
+           pw-text-* (cor de destaque), pw-info-* (cor das informações),
+           opacidade, logo, marca d'água e frase. O fundo é o do próprio layout.
+           ═══════════════════════════════════════════════════════════ */
+        .pw-topbar, .pw-clock-wrap { display:contents; }
+        #pw-flip, #pw-lvl-wipe, #pw-bc-live { display:none; }
+
+        /* ---------- comum aos dois ---------- */
+        body.pw-placar #pw-timer, body.pw-broadcast #pw-timer { display:none; }
+        body.pw-placar .pw-clock-wrap, body.pw-broadcast .pw-clock-wrap { display:block; position:relative; }
+        body.pw-placar #pw-flip, body.pw-broadcast #pw-flip { display:flex; align-items:center; justify-content:center; position:relative; z-index:1; }
+        body.pw-placar .pw-title-divider, body.pw-broadcast .pw-title-divider { display:none; }
+        body.pw-placar .pw-arena-sub.active, body.pw-broadcast .pw-arena-sub.active { display:block; }
+        #pw-flip .pf-d { position:relative; display:inline-block; }
+        #pw-flip .pf-u, #pw-flip .pf-b, #pw-flip .pf-fu, #pw-flip .pf-fb { position:absolute; left:0; right:0; overflow:hidden; }
+        #pw-flip b { position:absolute; left:0; right:0; display:flex; align-items:center; justify-content:center; font-weight:400; line-height:1; }
+        body.pw-placar .pw-stat-block, body.pw-broadcast .pw-stat-block { position:relative; overflow:hidden; }
+        body.pw-placar .pw-stat-block::after, body.pw-broadcast .pw-stat-block::after { content:''; position:absolute; inset:0; opacity:0; pointer-events:none; }
+        body.pw-placar .pw-stat-block.pw-chg::after { background:var(--pl-dest); animation: pw-chg 1s ease-out; }
+        body.pw-broadcast .pw-stat-block.pw-chg::after { background:var(--bc-acc); animation: pw-chg 1s ease-out; }
+        @keyframes pw-chg { 0% { opacity:.45; } 100% { opacity:0; } }
+
+        /* ---------- PLACAR ---------- */
+        body.pw-placar { --pl-dest:#ffd21f; --pl-val:#ffffff; --pl-lab:#9fb0c8; --pl-panel:#151b26; --pl-bord:#263042; --pl-card:#06080c;
+                         --pl-font:'Archivo Black', 'Arial Black', Impact, sans-serif; }
+        body.pw-placar.pw-text-branco { --pl-dest:#ffffff; } body.pw-placar.pw-text-ciano { --pl-dest:#22d3ee; }
+        body.pw-placar.pw-text-verde { --pl-dest:#4ade80; } body.pw-placar.pw-text-vermelho { --pl-dest:#f87171; }
+        body.pw-placar.pw-text-roxo { --pl-dest:#c084fc; } body.pw-placar.pw-text-rosa { --pl-dest:#f472b6; }
+        body.pw-placar.pw-text-laranja { --pl-dest:#fb923c; }
+        body.pw-placar.pw-info-ciano { --pl-val:#22d3ee; } body.pw-placar.pw-info-verde { --pl-val:#4ade80; }
+        body.pw-placar.pw-info-vermelho { --pl-val:#f87171; } body.pw-placar.pw-info-roxo { --pl-val:#c084fc; }
+        body.pw-placar.pw-info-rosa { --pl-val:#f472b6; } body.pw-placar.pw-info-laranja { --pl-val:#fb923c; }
+        body.pw-placar.layout-pokerweb.pw-layout-active { background:#0d1117 radial-gradient(ellipse at 50% 40%, #1b2433 0%, #0a0d12 75%); color:#fff; }
+        body.pw-placar.layout-pokerweb.pw-layout-active::before { background-image:linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px); background-size:4vh 4vh; }
+        body.pw-placar.layout-pokerweb.pw-layout-active::after { display:none; }
+
+        body.pw-placar .pw-topbar { display:block; position:relative; margin:2.4vh 1.2vw .6vh; padding:1.3vh 14vh; background:var(--pl-panel); border:2px solid var(--pl-bord); border-radius:1.8vh; text-align:center; }
+        body.pw-placar .pw-title { font-family:var(--pl-font); font-weight:400; font-size:min(4.2vw, 7.4vh); line-height:1.05; letter-spacing:.02em; margin:0; padding:0;
+            background:none; -webkit-text-fill-color:#fff; color:#fff; text-shadow:none; filter:none; opacity:var(--pw-text-opacity, 1); }
+        body.pw-placar.has-logo .pw-title { padding:0; }
+        body.pw-placar .pw-arena-sub.active { font-family:'Inter', sans-serif; font-weight:800; font-size:min(1.05vw, 1.9vh); letter-spacing:.12em; color:var(--pl-lab); margin-top:.3vh; }
+        body.pw-placar #pw-logo { top:3.6vh; left:2.8vw; max-height:9vh; max-width:10vh; }
+
+        body.pw-placar .pw-main-grid { grid-template-columns:1fr 2.5fr 1fr; gap:1.4vw; padding-top:1.4vh; }
+        body.pw-placar .pw-col-left, body.pw-placar .pw-col-right,
+        body.pw-placar.has-logo .pw-col-left, body.pw-placar.has-logo .pw-col-right { gap:1.6vh; padding-top:.6vh; align-items:stretch; text-align:left; }
+        body.pw-placar .pw-stat-block { background:var(--pl-panel); border:2px solid var(--pl-bord); border-radius:1.6vh; padding:1.4vh 1.2vw; gap:.3vh; }
+        body.pw-placar .pw-col-left .pw-stat-block:first-child, body.pw-placar .pw-col-right .pw-stat-block:nth-child(2) { border-color:var(--pl-dest); }
+        body.pw-placar .pw-stat-label { font-family:'Inter', sans-serif; font-weight:800; font-size:min(1.05vw, 1.9vh); letter-spacing:.15em; color:var(--pl-lab); }
+        body.pw-placar .pw-stat-label i { display:none; }
+        body.pw-placar .pw-col-left .pw-stat-block:first-child .pw-stat-label { font-family:var(--pl-font); font-weight:400; font-size:min(2.7vw, 4.8vh); letter-spacing:.02em; color:var(--pl-dest); }
+        body.pw-placar.layout-pokerweb.pw-layout-active .pw-stat-value { font-family:var(--pl-font) !important; font-weight:400; font-size:min(2.6vw, 4.6vh); letter-spacing:0; line-height:1.1;
+            background:none !important; -webkit-text-fill-color:var(--pl-val) !important; color:var(--pl-val); text-shadow:none; white-space:nowrap; }
+
+        body.pw-placar .pw-col-center { padding:0; justify-content:flex-start; }
+        body.pw-placar #pw-flip { gap:.9vw; }
+        body.pw-placar #pw-flip .pf-d { width:min(10.4vw, 18.5vh); height:min(16vw, 28.5vh); perspective:100vh; font-size:min(14vw, 25vh); }
+        body.pw-placar #pw-flip .pf-u, body.pw-placar #pw-flip .pf-b, body.pw-placar #pw-flip .pf-fu, body.pw-placar #pw-flip .pf-fb { height:50%; background:var(--pl-card); border:.3vh solid var(--pl-bord); }
+        body.pw-placar #pw-flip .pf-u, body.pw-placar #pw-flip .pf-fu { top:0; border-radius:1.8vh 1.8vh 0 0; border-bottom:none; }
+        body.pw-placar #pw-flip .pf-b, body.pw-placar #pw-flip .pf-fb { bottom:0; border-radius:0 0 1.8vh 1.8vh; border-top:none; }
+        body.pw-placar #pw-flip b { height:200%; font-family:var(--pl-font); color:var(--pl-dest); }
+        body.pw-placar #pw-flip .pf-u b, body.pw-placar #pw-flip .pf-fu b { top:0; }
+        body.pw-placar #pw-flip .pf-b b, body.pw-placar #pw-flip .pf-fb b { top:-100%; }
+        body.pw-placar #pw-flip .pf-d::after { content:''; position:absolute; left:0; right:0; top:50%; height:.45vh; margin-top:-.22vh; background:#0d1117; z-index:3; }
+        body.pw-placar #pw-flip .pf-fu { transform-origin:50% 100%; z-index:2; visibility:hidden; }
+        body.pw-placar #pw-flip .pf-fb { transform-origin:50% 0; z-index:2; visibility:hidden; }
+        body.pw-placar #pw-flip .pf-anim .pf-fu { visibility:visible; animation: pf-cima .26s ease-in forwards; }
+        body.pw-placar #pw-flip .pf-anim .pf-fb { visibility:visible; transform:rotateX(90deg); animation: pf-baixo .26s .26s ease-out forwards; }
+        @keyframes pf-cima { from { transform:rotateX(0deg); } to { transform:rotateX(-90deg); } }
+        @keyframes pf-baixo { from { transform:rotateX(90deg); } to { transform:rotateX(0deg); } }
+        body.pw-placar #pw-flip .pf-s { font-family:var(--pl-font); font-size:min(11vw, 19vh); color:var(--pl-dest); line-height:1; margin:0 .2vw; padding-bottom:2vh; }
+        body.pw-placar #pw-flip.pf-final b, body.pw-placar #pw-flip.pf-final .pf-s { color:#ff4d4d; }
+        body.pw-placar .pw-bar-bg { width:86%; height:1.1vh; border-radius:1vh; margin:1.6vh auto 1.6vh; background:#1f2836; }
+        body.pw-placar .pw-bar-fill { background:var(--pl-dest); border-radius:1vh; }
+        body.pw-placar .pw-blinds-wrap { display:grid; grid-template-columns:auto auto; justify-content:center; gap:1.4vh 1vw; margin-top:0; }
+        body.pw-placar.layout-pokerweb.pw-layout-active .pw-blinds-main { font-family:var(--pl-font) !important; font-weight:400; font-size:min(4.4vw, 7.8vh); letter-spacing:0; line-height:1.05;
+            background:var(--pl-panel) !important; -webkit-background-clip:border-box !important; background-clip:border-box !important; -webkit-text-fill-color:var(--pl-val) !important; color:var(--pl-val);
+            border:2px solid var(--pl-bord); border-radius:1.6vh; padding:1.2vh 2vw 1.4vh; text-shadow:none; }
+        body.pw-placar .pw-blinds-main::before { content:'BLINDS'; display:block; font-family:'Inter', sans-serif; font-weight:800; font-size:min(1.05vw, 1.9vh); letter-spacing:.2em; -webkit-text-fill-color:var(--pl-lab); color:var(--pl-lab); margin-bottom:.4vh; }
+        body.pw-placar .pw-ante-line { display:flex; flex-direction:column; align-items:center; justify-content:center; background:var(--pl-panel); border:2px solid var(--pl-bord); border-radius:1.6vh; padding:1.2vh 2vw 1.4vh;
+            font-family:'Inter', sans-serif; font-weight:800; font-size:min(1.05vw, 1.9vh); letter-spacing:.2em; color:var(--pl-lab); }
+        body.pw-placar .pw-ante-line strong { font-family:var(--pl-font); font-weight:400; font-size:min(4.4vw, 7.8vh); letter-spacing:0; line-height:1.05; margin:.4vh 0 0;
+            background:none; -webkit-text-fill-color:#ff8a3c; color:#ff8a3c; }
+        body.pw-placar .pw-blinds-next { grid-column:1 / -1; font-family:'Inter', sans-serif; font-weight:800; font-size:min(1.5vw, 2.7vh); letter-spacing:.1em; color:var(--pl-lab); }
+        body.pw-placar .pw-bottom-strip { background:none; border:none; backdrop-filter:none; margin:0 1.2vw 2vh; padding:0; gap:1vw; flex-wrap:nowrap; }
+        body.pw-placar .pw-stat-pill { flex:1; background:var(--pl-panel); border:2px solid var(--pl-bord); border-radius:1.6vh; padding:1.2vh .6vw; gap:.3vh; }
+        body.pw-placar .pw-pill-label { font-family:'Inter', sans-serif; font-weight:800; font-size:min(1vw, 1.8vh); letter-spacing:.15em; color:var(--pl-lab); }
+        body.pw-placar .pw-pill-value { font-family:var(--pl-font); font-weight:400; font-size:min(2.2vw, 3.9vh); color:var(--pl-val); }
+        body.pw-placar .pw-prize-carousel { background:var(--pl-panel); border:2px solid var(--pl-bord); border-radius:1.6vh; margin:0 1.2vw 1.2vh; padding:.6vh 0 .4vh; }
+        body.pw-placar .pw-prize-carousel-header { font-family:'Inter', sans-serif; font-weight:800; color:var(--pl-lab); letter-spacing:.2em; font-size:min(1vw, 1.8vh); text-shadow:none; }
+        body.pw-placar .pw-prize-carousel-header i { color:var(--pl-dest); }
+        body.pw-placar .pw-prize-pos, body.pw-placar .pw-prize-pos.gold, body.pw-placar .pw-prize-pos.silver, body.pw-placar .pw-prize-pos.bronze {
+            background:none; border:none; box-shadow:none; padding:0; min-width:0; height:auto; border-radius:0; font-family:var(--pl-font); font-weight:400; color:var(--pl-dest); font-size:min(1.9vw, 3.4vh); }
+        body.pw-placar .pw-prize-label { display:none; }
+        body.pw-placar .pw-prize-value { font-family:var(--pl-font); font-weight:400; font-size:min(1.9vw, 3.4vh); background:none; -webkit-text-fill-color:var(--pl-val); color:var(--pl-val); text-shadow:none; }
+
+        /* ---------- BROADCAST ---------- */
+        body.pw-broadcast { --bc-acc:#e3202e; --bc-navy:#0a1230; --bc-panel:#14215a; --bc-lab:#b9c6ff; --bc-val:#ffffff; --bc-font:'ArenaOrd', 'Anton', Impact, 'Arial Narrow', sans-serif; }
+        body.pw-broadcast.pw-text-branco { --bc-acc:#5b6b9e; } body.pw-broadcast.pw-text-ciano { --bc-acc:#0891b2; }
+        body.pw-broadcast.pw-text-verde { --bc-acc:#16a34a; } body.pw-broadcast.pw-text-vermelho { --bc-acc:#dc2626; }
+        body.pw-broadcast.pw-text-roxo { --bc-acc:#7c3aed; } body.pw-broadcast.pw-text-rosa { --bc-acc:#db2777; }
+        body.pw-broadcast.pw-text-laranja { --bc-acc:#ea580c; }
+        body.pw-broadcast.pw-info-ciano { --bc-val:#67e8f9; } body.pw-broadcast.pw-info-verde { --bc-val:#86efac; }
+        body.pw-broadcast.pw-info-vermelho { --bc-val:#fca5a5; } body.pw-broadcast.pw-info-roxo { --bc-val:#d8b4fe; }
+        body.pw-broadcast.pw-info-rosa { --bc-val:#f9a8d4; } body.pw-broadcast.pw-info-laranja { --bc-val:#fdba74; }
+        body.pw-broadcast.layout-pokerweb.pw-layout-active { background:radial-gradient(ellipse at 50% 50%, #1a2b6b 0%, #070d24 75%); color:#fff; }
+        body.pw-broadcast.layout-pokerweb.pw-layout-active::before { background:repeating-linear-gradient(-60deg, rgba(255,255,255,.025) 0 4vh, transparent 4vh 8vh); }
+        body.pw-broadcast.layout-pokerweb.pw-layout-active::after { display:none; }
+
+        body.pw-broadcast .pw-topbar { display:flex; align-items:stretch; align-self:flex-start; margin:3.4vh 0 0; height:11vh; }
+        body.pw-broadcast .pw-title { display:flex; align-items:center; font-family:var(--bc-font); font-weight:400; font-size:min(4vw, 7vh); letter-spacing:.01em; line-height:1; margin:0;
+            padding:0 4.5vh 0 3vw; background:var(--bc-acc); -webkit-text-fill-color:#fff; color:#fff; text-shadow:none; filter:none;
+            clip-path:polygon(0 0, 100% 0, calc(100% - 3.5vh) 100%, 0 100%); opacity:var(--pw-text-opacity, 1); }
+        body.pw-broadcast.has-logo .pw-title { padding-left:3vw; }
+        body.pw-broadcast .pw-arena-sub.active { display:flex; align-items:center; margin-left:-3vh; padding:0 4.5vh 0 5vh; background:#fff; color:var(--bc-navy);
+            font-family:'Inter', sans-serif; font-weight:800; font-size:min(1.1vw, 2vh); letter-spacing:.14em; clip-path:polygon(3.5vh 0, 100% 0, calc(100% - 3.5vh) 100%, 0 100%); }
+        body.pw-broadcast #pw-bc-live { display:flex; position:absolute; top:5vh; right:3vw; z-index:5; align-items:center; gap:1vh; font-family:var(--bc-font); font-size:min(2.2vw, 3.8vh); color:#fff; }
+        body.pw-broadcast #pw-bc-live i { width:1.9vh; height:1.9vh; border-radius:50%; background:var(--bc-acc); animation: bc-vivo 1.2s ease-out infinite; }
+        @keyframes bc-vivo { 0% { box-shadow:0 0 0 .3vh rgba(227,32,46,.55); } 100% { box-shadow:0 0 0 1.6vh rgba(227,32,46,0); } }
+        body.pw-broadcast.has-logo #pw-bc-live { display:none; }
+        body.pw-broadcast #pw-logo { left:auto; right:3vw; top:2.6vh; max-height:11vh; max-width:16vh; }
+
+        body.pw-broadcast .pw-main-grid { grid-template-columns:1fr 2.5fr 1fr; gap:1.6vw; padding-top:3.4vh; }
+        body.pw-broadcast .pw-col-left, body.pw-broadcast .pw-col-right,
+        body.pw-broadcast.has-logo .pw-col-left, body.pw-broadcast.has-logo .pw-col-right { gap:1.5vh; padding-top:0; align-items:stretch; text-align:left; }
+        body.pw-broadcast .pw-col-left { padding-left:0; } body.pw-broadcast .pw-col-right { padding-right:0; }
+        body.pw-broadcast .pw-stat-block { background:var(--bc-panel); border-left:.9vh solid var(--bc-acc); padding:1.3vh 1.5vw 1.3vh 1.7vw; gap:.2vh;
+            clip-path:polygon(1.4vh 0, 100% 0, calc(100% - 1.4vh) 100%, 0 100%); }
+        body.pw-broadcast .pw-col-right .pw-stat-block { border-left-color:#fff; }
+        body.pw-broadcast .pw-stat-label { font-family:'Inter', sans-serif; font-weight:800; font-size:min(1.05vw, 1.9vh); letter-spacing:.15em; color:var(--bc-lab); }
+        body.pw-broadcast .pw-stat-label i { display:none; }
+        body.pw-broadcast .pw-col-left .pw-stat-block:first-child .pw-stat-label { font-family:var(--bc-font); font-weight:400; font-size:min(3.3vw, 5.8vh); letter-spacing:.01em; color:#fff; }
+        body.pw-broadcast.layout-pokerweb.pw-layout-active .pw-stat-value { font-family:var(--bc-font) !important; font-weight:400; font-size:min(3.3vw, 5.8vh); letter-spacing:0; line-height:1.1;
+            background:none !important; -webkit-text-fill-color:var(--bc-val) !important; color:var(--bc-val); text-shadow:none; white-space:nowrap; }
+
+        body.pw-broadcast .pw-col-center { padding:0; justify-content:flex-start; }
+        body.pw-broadcast .pw-clock-wrap { width:100%; margin-top:0; }
+        body.pw-broadcast .pw-clock-wrap::before { content:''; position:absolute; left:1.6vh; right:-1.6vh; top:1.6vh; bottom:-1.6vh; background:var(--bc-acc);
+            clip-path:polygon(4vh 0, 100% 0, calc(100% - 4vh) 100%, 0 100%); }
+        body.pw-broadcast #pw-flip { background:#fff; height:min(21vw, 37vh); clip-path:polygon(4vh 0, 100% 0, calc(100% - 4vh) 100%, 0 100%); overflow:hidden; }
+        body.pw-broadcast #pw-flip .pf-d { width:.5em; height:1em; overflow:hidden; font-size:min(19vw, 33vh); }
+        body.pw-broadcast #pw-flip .pf-u, body.pw-broadcast #pw-flip .pf-fu { top:0; height:100%; }
+        body.pw-broadcast #pw-flip .pf-b, body.pw-broadcast #pw-flip .pf-fb { display:none; }
+        body.pw-broadcast #pw-flip b { top:0; height:100%; font-family:var(--bc-font); color:var(--bc-navy); }
+        body.pw-broadcast #pw-flip .pf-fu { visibility:hidden; }
+        body.pw-broadcast #pw-flip .pf-anim .pf-u b { animation: bc-entra .3s ease-out; }
+        body.pw-broadcast #pw-flip .pf-anim .pf-fu { visibility:visible; animation: bc-sai .3s ease-in forwards; }
+        @keyframes bc-entra { from { transform:translateY(100%); } to { transform:translateY(0); } }
+        @keyframes bc-sai { from { transform:translateY(0); } to { transform:translateY(-100%); } }
+        body.pw-broadcast #pw-flip .pf-s { font-family:var(--bc-font); font-size:min(19vw, 33vh); line-height:1; color:var(--bc-navy); padding-bottom:1.5vh; margin:0 .2vw; }
+        body.pw-broadcast #pw-flip.pf-final b, body.pw-broadcast #pw-flip.pf-final .pf-s { color:var(--bc-acc); }
+        body.pw-broadcast #pw-lvl-wipe { display:flex; position:absolute; inset:-1vh 0; z-index:2; align-items:center; justify-content:center; background:var(--bc-acc); color:#fff;
+            font-family:var(--bc-font); font-size:min(11vw, 19vh); clip-path:polygon(4vh 0, 100% 0, calc(100% - 4vh) 100%, 0 100%); transform:translateX(-130%); pointer-events:none; }
+        body.pw-broadcast #pw-lvl-wipe.show { animation: bc-wipe 1.6s ease-in-out forwards; }
+        @keyframes bc-wipe { 0% { transform:translateX(-130%); } 20% { transform:translateX(0); } 75% { transform:translateX(0); } 100% { transform:translateX(130%); } }
+        body.pw-broadcast .pw-clock-wrap { overflow:visible; }
+        body.pw-broadcast .pw-col-center .pw-clock-wrap { clip-path:inset(-3vh -3vh -3vh -3vh); }
+        body.pw-broadcast .pw-bar-bg { display:none; }
+        body.pw-broadcast .pw-blinds-wrap { display:flex; flex-direction:row; flex-wrap:wrap; justify-content:center; align-items:stretch; gap:0; margin-top:4vh; }
+        body.pw-broadcast.layout-pokerweb.pw-layout-active .pw-blinds-main { display:flex; align-items:center; font-family:var(--bc-font) !important; font-weight:400; font-size:min(5.2vw, 9vh); letter-spacing:0; line-height:1;
+            background:var(--bc-acc) !important; -webkit-background-clip:border-box !important; background-clip:border-box !important; -webkit-text-fill-color:#fff !important; color:#fff;
+            padding:1.6vh 3.4vw; clip-path:polygon(2.5vh 0, 100% 0, calc(100% - 2.5vh) 100%, 0 100%); text-shadow:none; }
+        body.pw-broadcast .pw-ante-line { display:flex; align-items:center; gap:1vw; margin-left:-2.5vh; padding:1.6vh 3vw 1.6vh 3.6vw; background:var(--bc-panel);
+            clip-path:polygon(2.5vh 0, 100% 0, calc(100% - 2.5vh) 100%, 0 100%); font-family:'Inter', sans-serif; font-weight:800; font-size:min(1.1vw, 2vh); letter-spacing:.15em; color:var(--bc-lab); }
+        body.pw-broadcast .pw-ante-line strong { font-family:var(--bc-font); font-weight:400; font-size:min(5.2vw, 9vh); letter-spacing:0; line-height:1; margin:0;
+            background:none; -webkit-text-fill-color:var(--bc-val); color:var(--bc-val); }
+        body.pw-broadcast .pw-blinds-next { flex-basis:100%; margin-top:1.4vh; font-family:var(--bc-font); font-weight:400; font-size:min(1.9vw, 3.4vh); letter-spacing:.02em; color:var(--bc-lab); }
+        body.pw-broadcast .pw-bottom-strip { background:#fff; border:none; backdrop-filter:none; margin:0 -2rem; padding:0; gap:0; justify-content:flex-start; flex-wrap:nowrap; align-items:stretch; }
+        body.pw-broadcast .pw-bottom-strip::before { content:'ENTRADAS'; display:flex; align-items:center; padding:1.6vh 2.4vw 1.6vh 3vw; background:var(--bc-acc); color:#fff; font-family:var(--bc-font); font-size:min(2vw, 3.6vh); }
+        body.pw-broadcast .pw-stat-pill { flex-direction:row; align-items:baseline; gap:.6vw; padding:1.6vh 1.6vw; min-width:0; }
+        body.pw-broadcast .pw-pill-label { font-family:var(--bc-font); font-weight:400; font-size:min(2vw, 3.6vh); letter-spacing:.01em; color:var(--bc-acc); }
+        body.pw-broadcast .pw-pill-value { font-family:var(--bc-font); font-weight:400; font-size:min(2vw, 3.6vh); color:var(--bc-navy); }
+        body.pw-broadcast .pw-prize-carousel { background:var(--bc-panel); border-top:.5vh solid var(--bc-acc); border-bottom:none; backdrop-filter:none; padding:.5vh 0 .3vh; }
+        body.pw-broadcast .pw-prize-carousel-header { font-family:var(--bc-font); font-weight:400; color:#fff; letter-spacing:.08em; font-size:min(1.4vw, 2.5vh); text-shadow:none; }
+        body.pw-broadcast .pw-prize-carousel-header i { color:var(--bc-acc); }
+        body.pw-broadcast .pw-prize-pos, body.pw-broadcast .pw-prize-pos.gold, body.pw-broadcast .pw-prize-pos.silver, body.pw-broadcast .pw-prize-pos.bronze {
+            background:none; border:none; box-shadow:none; padding:0; min-width:0; height:auto; border-radius:0; font-family:var(--bc-font); font-weight:400; color:#ff5a66; font-size:min(2.1vw, 3.7vh); }
+        body.pw-broadcast .pw-prize-label { display:none; }
+        body.pw-broadcast .pw-prize-value { font-family:var(--bc-font); font-weight:400; font-size:min(2.1vw, 3.7vh); background:none; -webkit-text-fill-color:#fff; color:#fff; text-shadow:none; }
+
         /* When break active in pokerweb, use the BREAK overlay */
 
         
@@ -1748,12 +1930,16 @@
             <div id="pw-arena-rays" aria-hidden="true"><i style="width:80vw;left:-10vw;top:28vh;transform:rotate(-14deg)"></i><i style="width:62vw;left:47vw;top:17vh;transform:rotate(18deg)"></i><i style="width:90vw;left:10vw;top:52vh;transform:rotate(-8deg);opacity:.55"></i><i style="width:42vw;left:-8vw;top:58vh;transform:rotate(30deg);opacity:.6"></i><i style="width:73vw;left:-5vw;top:79vh;transform:rotate(9deg);opacity:.7"></i><i style="width:57vw;left:52vw;top:70vh;transform:rotate(-22deg);opacity:.8"></i><i style="width:47vw;left:16vw;top:11vh;transform:rotate(4deg);opacity:.45"></i></div>
             <!-- Logo do clube (canto superior esquerdo) -->
             <img id="pw-logo" alt="Logo do clube">
+            <!-- Layout Broadcast: selo "AO VIVO" (só aparece com body.pw-broadcast) -->
+            <div id="pw-bc-live" aria-hidden="true"><i></i>AO VIVO</div>
             <!-- Frase do rodapé personalizada -->
             <div id="pw-frase-rodape"></div>
 
             <!-- Title -->
+            <div class="pw-topbar">
             <div class="pw-title" id="pw-title">TORNEIO</div>
             <div class="pw-arena-sub" id="pw-arena-sub"></div>
+            </div>
             <div class="pw-title-divider"></div>
 
             <!-- Main 3-col grid -->
@@ -1775,7 +1961,12 @@
 
                 <!-- CENTER -->
                 <div class="pw-col-center">
+                    <div class="pw-clock-wrap">
                     <div class="pw-timer" id="pw-timer">00:00</div>
+                    <!-- Placar / Broadcast: relógio desenhado a partir do #pw-timer (cartões / números que deslizam) -->
+                    <div id="pw-flip" aria-hidden="true"></div>
+                    <div id="pw-lvl-wipe" aria-hidden="true"></div>
+                    </div>
                     <div class="pw-bar-bg"><div class="pw-bar-fill" id="pw-bar" style="width:100%;"></div></div>
 
                     <div class="pw-blinds-wrap">
@@ -2651,7 +2842,7 @@ function montarCarouselPremiacao(d) {
     // === ROTEADOR: decide entre carousel Pro Live ou ticker global ===
     function atualizarPrizeOverlay(d) {
         try {
-            var isProLive = d && (d.layout === 'pokerweb' || d.layout === 'arena');
+            var isProLive = d && ['pokerweb', 'arena', 'placar', 'broadcast'].indexOf(d.layout) >= 0;
 
             // Esconde overlay lateral antigo sempre (substituído pelos tickers)
             var ov = document.getElementById('prize-overlay');
@@ -3055,8 +3246,9 @@ function montarCarouselPremiacao(d) {
         if (!d || !d.timer) return;  // ignora mensagens sem dados de torneio
         // "arena" = mesma tela e mesmos dados do Pro Live, só com o visual Arena por cima (classe pw-arena)
         const _layoutPedido = d.layout || 'classico';
-        const _ehArena = _layoutPedido === 'arena';
-        const layout = _ehArena ? 'pokerweb' : _layoutPedido;
+        const _VARIANTES_PL = { arena: 'pw-arena', placar: 'pw-placar', broadcast: 'pw-broadcast' };
+        const _classeVariante = _VARIANTES_PL[_layoutPedido] || '';
+        const layout = _classeVariante ? 'pokerweb' : _layoutPedido;
         // Aplica tv-responsive nos 4 layouts (não Pro Live, que já é responsivo)
         const responsiveClass = (layout !== 'pokerweb') ? ' tv-responsive' : '';
         // Personalização Pro Live: fundo + cor de texto (só aplica no layout pokerweb)
@@ -3073,7 +3265,8 @@ function montarCarouselPremiacao(d) {
             // Marca pra ativar vinheta escura quando há marca d'água (preserva leitura do texto)
             if (d.proLiveBgCustomUrl || d.proLiveBgGalleryKey) hasWatermarkClass = ' has-watermark';
         }
-        document.body.className = 'layout-' + layout + (layout === 'pokerweb' ? ' pw-layout-active' : '') + responsiveClass + proLiveClasses + hasLogoClass + hasWatermarkClass + (_ehArena ? ' pw-arena' : '');
+        document.body.className = 'layout-' + layout + (layout === 'pokerweb' ? ' pw-layout-active' : '') + responsiveClass + proLiveClasses + hasLogoClass + hasWatermarkClass + (_classeVariante ? ' ' + _classeVariante : '');
+        try { if (window._pwVarianteSync) window._pwVarianteSync(); } catch (_) {}
 
         // ====================================================================
         // BUGFIX: o body.className acima APAGA as classes de qualidade
@@ -4530,4 +4723,87 @@ function montarCarouselPremiacao(d) {
 <!-- Som da TV (alerta de troca de blinds) — módulo independente, só observa o timer -->
 <script src="/tv-som.js"></script>
 <script>try { window.StackTvSom && window.StackTvSom.attachTv(); } catch (e) { console.warn('[TV SOM]', e); }</script>
+<script>
+/* ═══ Layouts Placar / Broadcast — só visual ═══
+   Relógio: lê o texto do #pw-timer (que continua sendo atualizado como sempre) e desenha
+   cartões (Placar) ou números que deslizam (Broadcast). Também destaca quando Jogadores/Média/
+   Nível mudam e, no Broadcast, passa a faixa "NÍVEL X" na troca de nível. Não calcula nada. */
+(function () {
+    var timer = document.getElementById('pw-timer');
+    var flip = document.getElementById('pw-flip');
+    var wipe = document.getElementById('pw-lvl-wipe');
+    if (!timer || !flip) return;
+    var ultimo = null;
+    function ativo() { var c = document.body.classList; return c.contains('pw-placar') || c.contains('pw-broadcast'); }
+    function segundos(txt) {
+        var p = String(txt).split(':'); if (p.length < 2) return null;
+        var n = 0; for (var i = 0; i < p.length; i++) { var v = parseInt(p[i], 10); if (isNaN(v)) return null; n = n * 60 + v; }
+        return n;
+    }
+    var CARTAO = '<span class="pf-u"><b></b></span><span class="pf-b"><b></b></span><span class="pf-fu"><b></b></span><span class="pf-fb"><b></b></span>';
+    function desenhar(forcar) {
+        if (!ativo()) { ultimo = null; return; }
+        var txt = String(timer.textContent || '').trim();
+        if (!forcar && txt === ultimo) return;
+        var chars = txt.split('');
+        var padrao = chars.map(function (c) { return /\d/.test(c) ? 'd' : c; }).join('');
+        if (flip.getAttribute('data-pat') !== padrao) {
+            flip.innerHTML = chars.map(function (c) { return /\d/.test(c) ? '<span class="pf-d">' + CARTAO + '</span>' : '<span class="pf-s">' + c + '</span>'; }).join('');
+            flip.setAttribute('data-pat', padrao);
+        }
+        var anima = !document.body.classList.contains('quality-performance');
+        chars.forEach(function (c, i) {
+            var el = flip.children[i]; if (!el || !/\d/.test(c)) return;
+            var velho = el.getAttribute('data-v');
+            if (velho === c) return;
+            el.setAttribute('data-v', c);
+            var q = function (s) { return el.querySelector(s); };
+            q('.pf-u b').textContent = c; q('.pf-fb b').textContent = c;
+            q('.pf-fu b').textContent = velho == null ? c : velho;
+            q('.pf-b b').textContent = velho == null || !anima ? c : velho;
+            el.classList.remove('pf-anim');
+            if (velho != null && anima) {
+                void el.offsetWidth; el.classList.add('pf-anim');
+                clearTimeout(el._pfT);
+                el._pfT = setTimeout(function () { q('.pf-b b').textContent = c; el.classList.remove('pf-anim'); }, 560);
+            }
+        });
+        var s = segundos(txt);
+        flip.classList.toggle('pf-final', s !== null && s > 0 && s <= 5);
+        ultimo = txt;
+    }
+    try { new MutationObserver(function () { desenhar(false); }).observe(timer, { childList: true, characterData: true, subtree: true }); } catch (_) {}
+
+    // Destaque quando um número muda + faixa de nível (Broadcast)
+    var vistos = {};
+    function observar(id, aoMudar) {
+        var el = document.getElementById(id); if (!el) return;
+        try {
+            new MutationObserver(function () {
+                var v = String(el.textContent || '').trim(), a = vistos[id];
+                vistos[id] = v;
+                if (a == null || a === v || !ativo()) return;
+                aoMudar(el, v);
+            }).observe(el, { childList: true, characterData: true, subtree: true });
+        } catch (_) {}
+        vistos[id] = String(el.textContent || '').trim();
+    }
+    function piscar(el) {
+        var b = el.closest ? el.closest('.pw-stat-block') : null; if (!b) return;
+        b.classList.remove('pw-chg'); void b.offsetWidth; b.classList.add('pw-chg');
+        clearTimeout(b._chgT); b._chgT = setTimeout(function () { b.classList.remove('pw-chg'); }, 1000);
+    }
+    observar('pw-players', piscar);
+    observar('pw-avg', piscar);
+    observar('pw-level-num', function (el, v) {
+        piscar(el);
+        if (!wipe || !document.body.classList.contains('pw-broadcast') || document.body.classList.contains('quality-performance')) return;
+        wipe.textContent = 'NÍVEL ' + v;
+        wipe.classList.remove('show'); void wipe.offsetWidth; wipe.classList.add('show');
+        clearTimeout(wipe._t); wipe._t = setTimeout(function () { wipe.classList.remove('show'); }, 1700);
+    });
+
+    window._pwVarianteSync = function () { desenhar(true); };
+})();
+</script>
 </body></html>

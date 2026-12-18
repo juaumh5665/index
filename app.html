@@ -102,7 +102,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Mono:wght@400;700&family=JetBrains+Mono:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&family=IBM+Plex+Mono:wght@400;500;600;700&family=Roboto+Mono:wght@400;500;600;700&family=Anton&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Mono:wght@400;700&family=JetBrains+Mono:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&family=IBM+Plex+Mono:wght@400;500;600;700&family=Roboto+Mono:wght@400;500;600;700&family=Anton&family=Archivo+Black&display=swap" rel="stylesheet">
     <style>
         :root {
             --gold: #f59e0b;
@@ -787,6 +787,13 @@
         .mini-arena, .mini-arena * { font-family: 'Anton', Impact, sans-serif !important; font-weight: 400 !important; letter-spacing: .01em !important; }
         .mini-arena .mono { color: #fff !important; text-shadow: none !important; }
         .mini-arena #mt-timer { color: #ffd21f !important; }
+        /* Mini-monitor dos layouts Placar e Broadcast */
+        .mini-placar, .mini-placar * { font-family: 'Archivo Black', 'Arial Black', sans-serif !important; font-weight: 400 !important; }
+        .mini-placar .mono { color: #fff !important; text-shadow: none !important; }
+        .mini-placar #mt-timer { color: #ffd21f !important; }
+        .mini-broadcast, .mini-broadcast * { font-family: 'Anton', Impact, sans-serif !important; font-weight: 400 !important; letter-spacing: .01em !important; }
+        .mini-broadcast .mono { color: #fff !important; text-shadow: none !important; }
+        .mini-broadcast #mt-timer { color: #0a1230 !important; background: #fff; padding: 0 .4em; display: inline-block; box-shadow: .15em .15em 0 #e3202e; }
         /* Modal mais alto que a tela (zoom do navegador, notebook): a camada escura rola e o
            modal começa do topo em vez de ficar cortado. Modal que cabe continua centralizado. */
         .modal-overlay { overflow-y: auto; overscroll-behavior: contain; align-items: safe center; }
@@ -9004,6 +9011,8 @@ document.addEventListener('DOMContentLoaded', function(){
                         <option value="neon">Neon</option>
                         <option value="pokerweb">Pro Live ⭐</option>
                         <option value="arena">Pro Live Arena 🔥</option>
+                        <option value="placar">Pro Live Placar 🟨</option>
+                        <option value="broadcast">Pro Live Broadcast 📺</option>
                     </select>
                     <button onclick="togglePrizePool()" id="btn-prize-toggle" class="btn-ghost" style="font-size:.7rem;padding:.3rem .55rem;" title="Mostrar/ocultar prize pool na TV">
                         <i class="fa-solid fa-eye"></i>
@@ -35169,7 +35178,7 @@ function renderMiniTVPreview(layout) {
     const dados = _computarDadosMiniTV(t);
 
     // Layout padrão se não suportado
-    const lay = ['classico','minimalista','feltro','neon','pokerweb','arena'].includes(layout) ? layout : 'classico';
+    const lay = ['classico','minimalista','feltro','neon','pokerweb','arena','placar','broadcast'].includes(layout) ? layout : 'classico';
 
     // Aplica estilo de fundo + borda do card
     const cardStyles = {
@@ -35179,6 +35188,8 @@ function renderMiniTVPreview(layout) {
         neon:        { bg: '#05050a',                                                                border: 'rgba(236,72,153,.3)' },
         pokerweb:    { bg: 'radial-gradient(ellipse at center,#1a6b4f 0%,#0d3d2e 50%,#062018 100%)', border: 'rgba(245,213,114,.35)' },
         arena:       { bg: 'radial-gradient(ellipse at center,#0f5a3c 0%,#0a3b28 50%,#052a1c 100%)', border: 'rgba(255,210,31,.45)' },
+        placar:      { bg: 'radial-gradient(ellipse at 50% 40%,#1b2433 0%,#0a0d12 75%)', border: 'rgba(255,210,31,.45)' },
+        broadcast:   { bg: 'radial-gradient(ellipse at 50% 50%,#1a2b6b 0%,#070d24 75%)', border: 'rgba(227,32,46,.6)' },
     };
     card.style.background  = cardStyles[lay].bg;
     card.style.borderColor = cardStyles[lay].border;
@@ -35189,6 +35200,9 @@ function renderMiniTVPreview(layout) {
     } else if (lay === 'arena') {
         // Mesmo conteúdo do Pro Live, com a fonte/cores do Arena (classe mini-arena)
         slot.innerHTML = '<div class="mini-arena">' + _renderMiniProLive(t, dados) + '</div>';
+    } else if (lay === 'placar' || lay === 'broadcast') {
+        // Mesmo conteúdo do Pro Live, com a fonte/cores do layout (classe mini-placar / mini-broadcast)
+        slot.innerHTML = '<div class="mini-' + lay + '">' + _renderMiniProLive(t, dados) + '</div>';
     } else {
         slot.innerHTML = _renderMiniLayoutComum(lay, t, dados);
     }
@@ -35484,9 +35498,9 @@ function onLayoutChange() {
     renderMiniTVPreview(t.tvLayout);
     // Mostra/oculta botão de config de stats (só para Pro Live)
     const btnStats = document.getElementById('btn-config-stats-tv');
-    if (btnStats) btnStats.style.display = (t.tvLayout === 'pokerweb' || t.tvLayout === 'arena') ? 'inline-block' : 'none';
+    if (btnStats) btnStats.style.display = (['pokerweb','arena','placar','broadcast'].includes(t.tvLayout)) ? 'inline-block' : 'none';
     const btnPers = document.getElementById('btn-personalizar-prolive');
-    if (btnPers) btnPers.style.display = (t.tvLayout === 'pokerweb' || t.tvLayout === 'arena') ? 'inline-block' : 'none';
+    if (btnPers) btnPers.style.display = (['pokerweb','arena','placar','broadcast'].includes(t.tvLayout)) ? 'inline-block' : 'none';
     // Reaplica gate visual (badge PRO + tooltip) — idempotente
     if (typeof window._aplicarGatesVisuais === 'function') window._aplicarGatesVisuais();
     showToast('🎨 Layout TV: ' + t.tvLayout);
@@ -35517,9 +35531,9 @@ function syncTVControls() {
         : '<i class="fa-solid fa-eye-slash"></i> Oculto';
     // Mostra/oculta botão de stats config (só para Pro Live)
     const btnStats = document.getElementById('btn-config-stats-tv');
-    if (btnStats) btnStats.style.display = (t.tvLayout === 'pokerweb' || t.tvLayout === 'arena') ? 'inline-block' : 'none';
+    if (btnStats) btnStats.style.display = (['pokerweb','arena','placar','broadcast'].includes(t.tvLayout)) ? 'inline-block' : 'none';
     const btnPers = document.getElementById('btn-personalizar-prolive');
-    if (btnPers) btnPers.style.display = (t.tvLayout === 'pokerweb' || t.tvLayout === 'arena') ? 'inline-block' : 'none';
+    if (btnPers) btnPers.style.display = (['pokerweb','arena','placar','broadcast'].includes(t.tvLayout)) ? 'inline-block' : 'none';
     // Reaplica gate visual (badge PRO + tooltip) caso o plano não tenha personalizacao_tv
     if (typeof window._aplicarGatesVisuais === 'function') window._aplicarGatesVisuais();
     // Aplica visual do tema TV no card do timer (preview ao abrir o modal)
@@ -54596,6 +54610,8 @@ function renderTVGallery() {
         { key: 'neon',        nome: 'Neon',           desc: 'Cores vibrantes estilo streaming' },
         { key: 'pokerweb',    nome: 'Pro Live ⭐',     desc: 'Profissional com stats detalhadas e brilho dourado' },
         { key: 'arena',       nome: 'Pro Live Arena 🔥', desc: 'Estilo transmissão: relógio gigante, fonte forte e raios de luz' },
+        { key: 'placar',      nome: 'Pro Live Placar 🟨', desc: 'Painel de estádio: relógio de cartões que viram e informações em quadros' },
+        { key: 'broadcast',   nome: 'Pro Live Broadcast 📺', desc: 'Canal de esportes: faixas inclinadas, selo AO VIVO e faixa de troca de nível' },
     ];
     el.innerHTML = layouts.map(l => `
         <div class="stat-card" style="padding:0;overflow:hidden;">
@@ -54616,6 +54632,47 @@ function renderTVGallery() {
 
 function renderMiniTV(layout) {
     // Preview do Pro Live Arena
+    // Preview do Pro Live Placar
+    if (layout === 'placar') {
+        const P = "font-family:'Archivo Black','Arial Black',sans-serif;font-weight:400;";
+        const tile = (l, v, hl) => `<div style="background:#151b26;border:1px solid ${hl ? '#ffd21f' : '#263042'};border-radius:4px;padding:.15rem .3rem;"><div style="font-size:.38rem;font-weight:800;color:#9fb0c8;letter-spacing:.1em;">${l}</div><div style="${P}font-size:.62rem;color:#fff;">${v}</div></div>`;
+        const card = d => `<div style="background:#06080c;border:1px solid #263042;border-radius:4px;width:1.55rem;height:2.3rem;display:flex;align-items:center;justify-content:center;${P}font-size:1.7rem;color:#ffd21f;position:relative;">${d}<span style="position:absolute;left:0;right:0;top:50%;height:1px;background:#0d1117;"></span></div>`;
+        return `
+        <div style="height:200px;background:radial-gradient(ellipse at 50% 40%,#1b2433 0%,#0a0d12 75%);padding:.45rem .6rem;display:flex;flex-direction:column;gap:.35rem;">
+            <div style="background:#151b26;border:1px solid #263042;border-radius:5px;text-align:center;padding:.15rem;${P}font-size:.8rem;color:#fff;">QUINTA DINNER</div>
+            <div style="display:grid;grid-template-columns:1fr 2.3fr 1fr;gap:.35rem;align-items:start;">
+                <div style="display:flex;flex-direction:column;gap:.25rem;">${tile('NÍVEL', '21', true)}${tile('JOGADORES', '3 DE 13')}${tile('MÉDIA', '893.333')}</div>
+                <div style="display:flex;flex-direction:column;align-items:center;gap:.3rem;">
+                    <div style="display:flex;gap:.2rem;align-items:center;">${card('0')}${card('3')}<span style="${P}color:#ffd21f;font-size:1.2rem;">:</span>${card('4')}${card('7')}</div>
+                    <div style="display:flex;gap:.25rem;"><div style="background:#151b26;border:1px solid #263042;border-radius:4px;padding:.1rem .35rem;${P}font-size:.7rem;color:#fff;">25.000 / 50.000</div><div style="background:#151b26;border:1px solid #263042;border-radius:4px;padding:.1rem .35rem;${P}font-size:.7rem;color:#ff8a3c;">50.000</div></div>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:.25rem;">${tile('TEMPO', '06:24:30')}${tile('INTERVALO', '—', true)}${tile('CHIPCOUNT', '2.680.000')}</div>
+            </div>
+        </div>`;
+    }
+    // Preview do Pro Live Broadcast
+    if (layout === 'broadcast') {
+        const A = "font-family:'Anton',Impact,sans-serif;font-weight:400;";
+        const par = "clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%);";
+        const tile = (l, v, cor) => `<div style="background:#14215a;border-left:3px solid ${cor};padding:.12rem .4rem;${par}"><div style="font-size:.36rem;font-weight:800;color:#b9c6ff;letter-spacing:.1em;">${l}</div><div style="${A}font-size:.7rem;color:#fff;">${v}</div></div>`;
+        return `
+        <div style="height:200px;background:repeating-linear-gradient(-60deg,rgba(255,255,255,.03) 0 8px,transparent 8px 16px),radial-gradient(ellipse at 50% 50%,#1a2b6b 0%,#070d24 75%);padding:.45rem .6rem;position:relative;">
+            <div style="display:flex;align-items:stretch;height:1.25rem;margin-left:-.6rem;">
+                <div style="background:#e3202e;padding:0 .7rem 0 .7rem;${A}font-size:.8rem;color:#fff;display:flex;align-items:center;clip-path:polygon(0 0,100% 0,calc(100% - 7px) 100%,0 100%);">QUINTA DINNER</div>
+                <div style="background:#fff;color:#0a1230;font-size:.36rem;font-weight:800;letter-spacing:.1em;padding:0 .6rem;display:flex;align-items:center;margin-left:-4px;${par}">ENTRADAS ATÉ O NÍVEL 10</div>
+            </div>
+            <div style="position:absolute;right:.6rem;top:.6rem;${A}font-size:.55rem;color:#fff;"><span style="color:#e3202e;">●</span> AO VIVO</div>
+            <div style="display:grid;grid-template-columns:1fr 2.2fr 1fr;gap:.4rem;margin-top:.5rem;align-items:start;">
+                <div style="display:flex;flex-direction:column;gap:.25rem;">${tile('NÍVEL', '21', '#e3202e')}${tile('JOGADORES', '3 DE 13', '#e3202e')}${tile('MÉDIA', '893.333', '#e3202e')}</div>
+                <div style="display:flex;flex-direction:column;align-items:center;gap:.35rem;">
+                    <div style="background:#fff;${A}font-size:2.2rem;line-height:1.05;color:#0a1230;padding:0 1rem;box-shadow:4px 4px 0 #e3202e;clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);">03:47</div>
+                    <div style="display:flex;"><div style="background:#e3202e;${A}font-size:.85rem;color:#fff;padding:.1rem .55rem;${par}">25.000 / 50.000</div><div style="background:#14215a;${A}font-size:.85rem;color:#fff;padding:.1rem .55rem;margin-left:-4px;${par}"><span style="font-size:.35rem;color:#b9c6ff;">ANTE </span>50.000</div></div>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:.25rem;">${tile('TEMPO', '06:24:30', '#fff')}${tile('INTERVALO', '—', '#fff')}${tile('CHIPCOUNT', '2.680.000', '#fff')}</div>
+            </div>
+            <div style="position:absolute;left:0;right:0;bottom:0;background:#fff;display:flex;align-items:stretch;${A}font-size:.5rem;"><span style="background:#e3202e;color:#fff;padding:.2rem .5rem;">ENTRADAS</span><span style="color:#e3202e;padding:.2rem .4rem;">BUY-IN <span style="color:#0a1230;">12</span></span><span style="color:#e3202e;padding:.2rem .4rem;">REBUY <span style="color:#0a1230;">36</span></span><span style="color:#e3202e;padding:.2rem .4rem;">ADD-ON <span style="color:#0a1230;">8</span></span></div>
+        </div>`;
+    }
     if (layout === 'arena') {
         const A = "font-family:'Anton',Impact,sans-serif;font-weight:400;";
         return `
