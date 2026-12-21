@@ -319,7 +319,12 @@
     });
 
     // ---------- TV de Divulgação: link próprio, tela cheia, sem relógio ----------
-    function linkDivulgacao() { return window._divSlug ? window.location.origin + '/divulgacao/' + window._divSlug : ''; }
+    function linkDivulgacao() {
+        if (!window._divSlug) return '';
+        // Link curto pra digitar no controle da TV: stackos.com.br/publi/<código> (o /divulgacao/<código> antigo continua valendo)
+        var host = /(^|\.)stackos\.com\.br$/i.test(window.location.hostname) ? 'https://stackos.com.br' : window.location.origin;
+        return host + '/publi/' + window._divSlug;
+    }
     function blocoLink() {
         var u = linkDivulgacao();
         return '<div class="stat-card" style="padding:1rem 1.1rem;margin-bottom:1rem;"><div style="font-weight:700;margin-bottom:.5rem;"><i class="fa-solid fa-link" style="color:var(--gold,#f5d572);"></i> Link da TV de Divulgação</div>' +
@@ -327,7 +332,7 @@
             '<input id="div-link" readonly value="' + esc(u || 'Carregando…') + '" style="flex:1;min-width:16rem;padding:.55rem .65rem;background:#0d0d0f;border:1px solid #27272a;color:#fafafa;border-radius:.4rem;font-size:.85rem;font-family:monospace;">' +
             '<button data-a="div-copiar" style="padding:.5rem .8rem;border-radius:.4rem;font-size:.8rem;cursor:pointer;border:1px solid #3f3f46;background:#18181b;color:#e4e4e7;"><i class="fa-solid fa-copy"></i> Copiar</button>' +
             '<button data-a="div-abrir" style="padding:.5rem .8rem;border-radius:.4rem;font-size:.8rem;cursor:pointer;border:1px solid #3f3f46;background:#18181b;color:#e4e4e7;"><i class="fa-solid fa-up-right-from-square"></i> Abrir</button></div>' +
-            '<div style="font-size:.72rem;color:#71717a;margin-top:.5rem;line-height:1.5">Abra este link no navegador da TV que vai ficar só com divulgação. É separado do link da TV do torneio: não mostra relógio nem blinds. ' +
+            '<div style="font-size:.72rem;color:#71717a;margin-top:.5rem;line-height:1.5">No navegador da TV basta digitar <b id="div-link-curto" style="color:#e4e4e7">' + esc(u ? u.replace(/^https?:\/\//, '') : '…') + '</b> (sem https e sem www). Abra este link na TV que vai ficar só com divulgação. É separado do link da TV do torneio: não mostra relógio nem blinds. ' +
             'Com <b>um slide só</b>, a imagem fica fixa; com vários, eles giram. Um flyer <b>sem título</b> ocupa a tela inteira. Depois de salvar, a TV atualiza sozinha em até 1 minuto. ' +
             'Se você clicar em "Regenerar URL" na aba TV Pública, este link também muda.</div></div>';
     }
@@ -336,7 +341,7 @@
         s.rpc('obter_tv_slug', { p_clube_id: c.id }).then(function (r) {
             var slug = r && !r.error && r.data;
             var el = document.getElementById('div-link');
-            if (slug) { window._divSlug = slug; if (el) el.value = linkDivulgacao(); }
+            if (slug) { window._divSlug = slug; if (el) el.value = linkDivulgacao(); var cu = document.getElementById('div-link-curto'); if (cu) cu.textContent = linkDivulgacao().replace(/^https?:\/\//, ''); }
             else if (el) el.value = 'Gere primeiro o link na aba TV Pública (Configurações › TV Pública).';
         }, function () {});
     }
