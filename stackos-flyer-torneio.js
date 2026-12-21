@@ -41,7 +41,7 @@
     }
 
     // Amplia, passa pra cinza e estica o contraste (ajuda muito em arte escura). inverter=true → texto escuro em caixa clara.
-    function prepararImagem(img, inverter) {
+    function prepararImagem(img, inverter, limiar) {
         var alvo = 2800, esc = Math.min(2.5, Math.max(1, alvo / Math.max(img.naturalWidth, img.naturalHeight)));
         var w = Math.round(img.naturalWidth * esc), h = Math.round(img.naturalHeight * esc);
         var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
@@ -49,7 +49,7 @@
         var d = cx.getImageData(0, 0, w, h), p = d.data, min = 255, max = 0, i, g;
         for (i = 0; i < p.length; i += 4) { g = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]; p[i] = g; if (g < min) min = g; if (g > max) max = g; }
         var f = 255 / Math.max(1, max - min);
-        for (i = 0; i < p.length; i += 4) { g = (p[i] - min) * f; if (inverter) g = 255 - g; p[i] = p[i + 1] = p[i + 2] = g; }
+        for (i = 0; i < p.length; i += 4) { g = (p[i] - min) * f; if (limiar) g = g > limiar ? 255 : 0; if (inverter) g = 255 - g; p[i] = p[i + 1] = p[i + 2] = g; }
         cx.putImageData(d, 0, 0);
         return cv;
     }
@@ -58,15 +58,23 @@
         var T = await carregarTesseract();
         progresso(12, 'Preparando o leitor de português…');
         var worker = await T.createWorker('por', 1, {
-            logger: function (m) { if (m && m.status === 'recognizing text') progresso(20 + Math.round((m.progress || 0) * 35) + (lerTexto._passo || 0), 'Lendo o texto do flyer…'); }
+            logger: function (m) { if (m && m.status === 'recognizing text') progresso(16 + Math.round((m.progress || 0) * 27) + (lerTexto._passo || 0), 'Lendo o texto do flyer… (' + (lerTexto._n || 1) + ' de 3)'); }
         });
+        // 3 leituras diferentes (testadas em flyers reais): cada uma pega coisas que as outras perdem
+        var PASSES = [
+            { psm: '6', inv: false, lim: 140 },   // por blocos, preto e branco: linhas de bônus, late reg
+            { psm: '11', inv: true, lim: 170 },   // invertida: texto escuro em caixa dourada (data, late reg)
+            { psm: '11', inv: false, lim: 0 }     // esparsa, tons de cinza: texto solto
+        ];
         try {
-            await worker.setParameters({ tessedit_pageseg_mode: '11', preserve_interword_spaces: '1' });
-            lerTexto._passo = 0;
-            var r1 = await worker.recognize(prepararImagem(img, false));
-            lerTexto._passo = 38;
-            var r2 = await worker.recognize(prepararImagem(img, true));
-            return (r1.data.text || '') + '\n' + (r2.data.text || '');
+            var out = [];
+            for (var i = 0; i < PASSES.length; i++) {
+                lerTexto._passo = i * 27; lerTexto._n = i + 1;
+                await worker.setParameters({ tessedit_pageseg_mode: PASSES[i].psm, preserve_interword_spaces: '1' });
+                var r = await worker.recognize(prepararImagem(img, PASSES[i].inv, PASSES[i].lim));
+                out.push(r.data.text || '');
+            }
+            return out.join('\n');
         } finally { try { await worker.terminate(); } catch (_) {} }
     }
 
@@ -111,7 +119,13 @@
         var U = linhas.map(function (l) { return semAcento(l).toUpperCase(); });
         var r = { trechos: {} };
         function limpaTrecho(t) { return String(t || '').replace(/^[^A-Za-z0-9$]+/, '').replace(/[|~]+/g, ' ').replace(/\s+/g, ' ').trim(); }
-        function guardar(k, val, trecho) { if (r[k] == null) { r[k] = val; r.trechos[k] = limpaTrecho(trecho); } }
+        // As 3 leituras votam: valores simples ficam com o mais frequente; linhas de compra ficam com a versão mais completa
+        var votos = {}, compras = {};
+        function guardar(k, val, trecho) {
+            if (val && typeof val === 'object' && !Array.isArray(val)) { (compras[k] = compras[k] || []).push({ val: val, trecho: limpaTrecho(trecho) }); return; }
+            var chave = JSON.stringify(val); (votos[k] = votos[k] || {});
+            votos[k][chave] = votos[k][chave] || { n: 0, val: val, trecho: limpaTrecho(trecho) }; votos[k][chave].n++;
+        }
 
         for (var i = 0; i < U.length; i++) {
             var u = U[i];
@@ -126,6 +140,7 @@
                     var v2 = extrairValores(U[i + k]); if (v2.din.length) { v = v2; alvo = linhas[i] + ' ' + linhas[i + k]; }
                 }
                 if (!v.din.length && v.fichas == null) break;
+                if (rot.k === 'jackpot' && (v.fichas == null || /ACUMULAD/.test(u))) break;   // valor acumulado não é a compra do jackpot
                 var obj = { valor: v.din.length ? v.din[0] : null, extra: v.din.length > 1 ? v.din[1] : null, fichas: v.fichas };
                 if (rot.k === 'passaporte') obj.nome = /BOMBO/.test(u) ? ('Bombom ou ' + (obj.valor ? brl(obj.valor) : 'valor')) : (/SOLIDARI|ALIMENTO|DOACAO|AGASALHO|LEITE|BRINQUEDO/.test(u) ? 'Solidário' : 'Passaporte');
                 guardar(rot.k, obj, alvo);
@@ -139,27 +154,76 @@
             if (mh && +mh[1] < 24) guardar('inicio', [+mh[1], +(mh[2] || 0)], linhas[i]);
             var ml = u.match(/(?:LATE\s?-?\s?REG(?:ISTRATION)?|REGISTRO\s+ATE|INSCRICOES\s+ATE|ENTRADAS?\s+ATE)\D{0,10}(\d{1,2})\s?[H:]\s?(\d{2})?/);
             if (ml && +ml[1] < 24) guardar('late', [+ml[1], +(ml[2] || 0)], linhas[i]);
+            else if (/LATE\s?-?\s?REG/.test(u) && r.late == null) {
+                for (var q2 = 1; q2 <= 2 && i + q2 < U.length; q2++) {
+                    var mx = U[i + q2].match(/\b(\d{1,2})\s?H\s?(\d{2})\b/);
+                    if (mx && +mx[1] < 24) { guardar('late', [+mx[1], +mx[2]], linhas[i] + ' ' + linhas[i + q2]); break; }
+                }
+            }
+            var md = u.match(/\b([0-3]?\d)\s?\/\s?([01]?\d)\b(?!\s?\/?\s?\d{3})/);
+            if (md && +md[1] >= 1 && +md[1] <= 31 && +md[2] >= 1 && +md[2] <= 12) guardar('data', String(md[1]).padStart(2, '0') + '/' + String(md[2]).padStart(2, '0'), linhas[i]);
             var mn = u.match(/(?:LATE\s?-?\s?REG|ENTRADAS?\s+ATE)[^\d]{0,12}NIVEL\s?(\d{1,2})|ATE\s+O\s+(?:FINAL\s+DO\s+)?(\d{1,2})\s?[OoºA°]?\s?NIVEL/);
             if (mn) guardar('lateNivel', +(mn[1] || mn[2]), linhas[i]);
             var mg = u.match(/(\d{1,3}(?:[.,]\d{3})*|\d+)\s?(K|MIL)?\s?(?:GTD|GARANTID)/);
             if (mg) { var g = numBR(mg[1]); if (g != null) guardar('garantido', mg[2] ? g * 1000 : g, linhas[i]); }
         }
-        // Nome: linhas "só de letras" perto de TORNEIO/EVENT/etc.
+        var redondo = function (v) { return Array.isArray(v) && v.length === 2 && v[1] % 15 === 0 ? 1 : 0; };
+        Object.keys(votos).forEach(function (k) {
+            var melhor = null; Object.keys(votos[k]).forEach(function (c) { var o = votos[k][c]; if (!melhor || o.n > melhor.n || (o.n === melhor.n && redondo(o.val) > redondo(melhor.val))) melhor = o; });
+            r[k] = melhor.val; r.trechos[k] = melhor.trecho;
+        });
+        // Linhas de compra: cada campo (valor, extra, fichas, nome) é votado separadamente entre as leituras
+        Object.keys(compras).forEach(function (k) {
+            var lst = compras[k], fin = {};
+            ['valor', 'extra', 'fichas', 'nome'].forEach(function (f) {
+                var cont = {}, ordem = [];
+                lst.forEach(function (c) { var v = c.val[f]; if (v == null) return; var key = String(v); if (!cont[key]) { cont[key] = { n: 0, v: v }; ordem.push(key); } cont[key].n++; });
+                var best = null; ordem.forEach(function (key) { if (!best || cont[key].n > best.n) best = cont[key]; });
+                fin[f] = best ? best.v : null;
+            });
+            if (fin.nome && /^Bombom ou/.test(fin.nome) && fin.valor) fin.nome = 'Bombom ou ' + brl(fin.valor);
+            var trecho = (lst.find(function (c) { return c.val.valor === fin.valor && c.val.fichas === fin.fichas; }) || lst[0]).trecho;
+            r[k] = fin; r.trechos[k] = trecho;
+        });
+        // Nome: linhas "só de letras" a partir de TORNEIO/EVENT/etc.; escolhe o melhor entre as leituras
         var NOME_RX = /TORNEIO|EVENT|STACK|TURBO|BOUNTY|GUERRA|FREEROLL|ROLLER|SUPER|MAIN|DEEP|ENCERRAMENTO|ABERTURA|CHAMPIONSHIP|SERIES|FESTIVAL|ESPECIAL|MYSTERY|KNOCKOUT/;
+        var melhorNome = null;
         for (var n = 0; n < U.length; n++) {
             if (!NOME_RX.test(U[n])) continue;
             var partes = [];
-            for (var q = Math.max(0, n - 1); q <= Math.min(U.length - 1, n + 2); q++) {
+            for (var q = n; q <= Math.min(U.length - 1, n + 2); q++) {
                 var lim = U[q].replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
                 var letras = lim.replace(/[^A-Z]/g, '').length;
-                if (letras < 4 || letras / Math.max(1, lim.length) < 0.7 || /R\$|\bRS\b|FICHAS|\d{2}[H:]\d{2}/.test(U[q])) { if (q > n) break; else continue; }
+                if (letras < 4 || letras / Math.max(1, lim.length) < 0.7 || /R\$|\bRS\b|FICHAS|\d{2}[H:]\d{2}|\d{1,2}\s?\/\s?\d{1,2}|FEIRA|SABADO|DOMINGO|INICIO|BUY|REENTR/.test(U[q])) { if (q > n) break; else continue; }
                 partes.push(lim);
             }
-            var nome = partes.join(' ').split(' ').filter(function (w) { return w.length >= 2 || /^\d+K?$/.test(w); }).join(' ').trim();
-            if (nome.length >= 6) { r.nomeOk = false; r.nome = nome.replace(/\b([A-Z])([A-Z]*)\b/g, function (_, a, b) { return a + b.toLowerCase(); }); r.trechos.nome = partes.join(' / '); }
-            break;
+            var nome = partes.join(' ').split(' ').filter(function (w) { return w.length >= 2 || /^\d+K?$/.test(w); }).map(corrigirPalavra).join(' ').trim();
+            if (nome.length >= 6) {
+                var ws = nome.split(' '), conhecidas = ws.filter(function (w) { return VOCAB.indexOf(w) >= 0; }).length;
+                var nota = conhecidas * 2 - (ws.length - conhecidas);
+                if (!melhorNome || nota > melhorNome.nota) melhorNome = { nota: nota, nome: nome, trecho: partes.join(' / ') };
+            }
         }
+        if (melhorNome) { r.nome = melhorNome.nome.replace(/\b([A-Z])([A-Z]*)\b/g, function (_, a, b) { return a + b.toLowerCase(); }).replace(/\b(Do|Da|De|Dos|Das|E)\b/g, function (w) { return w.toLowerCase(); }); r.trechos.nome = melhorNome.trecho; }
         return r;
+    }
+
+    // Corrige palavras de nome de torneio mal lidas ("NGERRAMENT" → "ENCERRAMENTO") por semelhança
+    var VOCAB = ('TORNEIO ENCERRAMENTO ABERTURA SEGUNDA TERCA QUARTA QUINTA SEXTA SABADO DOMINGO GUERRA ARENA MAIN EVENT DEEP STACK TURBO HYPER ' +
+        'BOUNTY MYSTERY HIGH ROLLER SUPER FREEROLL GARANTIDO GARANTIDOS ESPECIAL NATAL ANIVERSARIO CAMPEONATO ETAPA FINAL RANKING SERIES CHAMPIONSHIP ' +
+        'KNOCKOUT PROGRESSIVO SATELITE TRIPLO DUPLO SPARTAN CLUBE CLUB POKER NOITE SEMANAL MENSAL ANUAL ANO DO DA DE DOS DAS').split(' ');
+    function lev(a, b) {
+        var m = a.length, n = b.length, d = [], i, j;
+        for (i = 0; i <= m; i++) d[i] = [i];
+        for (j = 1; j <= n; j++) d[0][j] = j;
+        for (i = 1; i <= m; i++) for (j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        return d[m][n];
+    }
+    function corrigirPalavra(w) {
+        if (w.length < 5 || VOCAB.indexOf(w) >= 0) return w;
+        var melhor = w, nota = 0;
+        VOCAB.forEach(function (v) { if (v.length < 5) return; var s = 1 - lev(w, v) / Math.max(w.length, v.length); if (s > nota) { nota = s; melhor = v; } });
+        return nota >= 0.7 ? melhor : w;
     }
 
     // Nível em que cai o late reg (sem contar intervalos — por isso vai como "confira")
@@ -239,9 +303,42 @@
             if (pa.fichas) { cp['t-passaporte-fichas-buyin'] = pa.fichas; cp['t-passaporte-fichas-buyin-duplo'] = pa.fichas; cp['t-passaporte-fichas-reentry'] = pa.fichas; }
             add({ chave: 'passaporte', rotulo: 'Passaporte', valorTxt: '“' + pa.nome + '”' + (pa.valor ? ' · ' + brl(pa.valor) : '') + (pa.fichas ? ' · ' + fichas(pa.fichas) : ''), origem: 'flyer', trecho: info.trechos.passaporte + (/BOMBO/i.test(pa.nome) ? ' · quem trouxer bombom: anote para o fechamento' : ''), campos: cp, passaporte: true });
         }
+        if (info.data) add({ chave: 'data', rotulo: 'Data', valorTxt: info.data, origem: 'flyer', trecho: info.trechos.data + ' · só informativo (o torneio não guarda data)', campos: {} });
+        if (base) extrasDoBase(info, base).forEach(add);
         if (base) add({ chave: 'base', rotulo: 'Blinds, rake, staff e premiação', valorTxt: 'iguais a “' + (base.nome || 'torneio base') + '”', origem: 'base', trecho: 'do torneio base', campos: {} });
         else add({ chave: 'base', rotulo: 'Blinds, rake, staff e premiação', valorTxt: 'padrão do formulário', origem: 'conf', trecho: 'sem torneio base · confira', campos: {} });
         return P;
+    }
+
+    // Opções ligadas no torneio base que o flyer NÃO menciona. Vêm desmarcadas = serão desligadas no formulário.
+    // Marcar = manter como no torneio base. (Só mexe nos campos do formulário.)
+    function extrasDoBase(info, b) {
+        var L = [], tem = function (k) { return !!info[k]; };
+        var x = function (chave, rotulo, valorTxt, desligar, manterPadrao) {
+            L.push({ chave: chave, rotulo: rotulo, valorTxt: valorTxt, origem: 'extra', trecho: 'não está no flyer · marque para manter como no torneio base', campos: {}, desligar: desligar, manterPadrao: !!manterPadrao });
+        };
+        if (b.buyinPromoAtivo) x('x_promo', 'Buy-in promocional', brl(+b.buyinPromoValor || 0) + ' · ' + fichas(+b.buyinPromoFichas || 0) + ' até o nível ' + (b.buyinPromoAteNivel || '?'), { cb: ['t-buyin-promo-ativo'] });
+        if (b.bonusRegistroAtivo) x('x_bonus', 'Bônus de registro', fichas(+b.bonusRegistroFichas || 0) + ' até o nível ' + (b.bonusRegistroAteNivel || '?'), { cb: ['t-bonus-registro-ativo'] });
+        if ((+b.buyinDuploValor || 0) > 0 && !tem('buyin_duplo')) x('x_bdup', 'Buy-in duplo', brl(+b.buyinDuploValor) + ' · ' + fichas(+b.buyinDuploFichas || 0), { zero: ['t-buyin-duplo-valor', 't-buyin-duplo-fichas'] });
+        if ((+b.rebuyValor || +b.rebuySimples || 0) > 0 && !tem('rebuy')) x('x_rb', 'Rebuy simples', brl(+b.rebuyValor || +b.rebuySimples) + ' · ' + fichas(+b.rebuyFichas || +b.rebuySimplesFichas || 0), { zero: ['t-rebuy-simples', 't-rebuy-simples-fichas'] });
+        if ((+b.rebuyDuploValor || +b.rebuyDuplo || 0) > 0 && !tem('rebuy_duplo')) x('x_rbd', 'Rebuy duplo', brl(+b.rebuyDuploValor || +b.rebuyDuplo) + ' · ' + fichas(+b.rebuyDuploFichas || 0), { zero: ['t-rebuy-duplo', 't-rebuy-duplo-fichas'] });
+        if (((+b.addonValor || 0) > 0 || (+b.addonFichas || 0) > 0) && !tem('addon')) x('x_add', 'Add-on', brl(+b.addonValor || 0) + ' · ' + fichas(+b.addonFichas || 0), { zero: ['t-addon-valor', 't-addon'] });
+        if ((+b.jackpotValor || 0) > 0 && !tem('jackpot')) x('x_jack', 'Jackpot', brl(+b.jackpotValor) + ' · ' + fichas(+b.jackpotFichas || 0), { zero: ['t-jackpot-valor', 't-jackpot-fichas'] });
+        if (b.passaporteAtivo && !tem('passaporte')) x('x_pass', 'Passaporte', (b.passaporteNome ? '“' + b.passaporteNome + '” · ' : '') + brl(+b.passaporteValor || 0), { cb: ['t-passaporte-ativo'] });
+        if (b.last_chance_ativo) x('x_lc', 'Last chance', brl(+b.last_chance_valor || 0) + ' · ' + fichas(+b.last_chance_fichas || 0), { cb: ['t-last-chance-ativo'] });
+        if (Number(b.reentryMultiploMax) > 1) x('x_rm', 'Reentrada múltipla', 'até ' + b.reentryMultiploMax + 'x', { rm: true }, true);
+        return L;
+    }
+    function desligarExtra(d) {
+        (d.cb || []).forEach(function (id) {
+            var el = document.getElementById(id); if (!el || !el.checked) return;
+            el.checked = false; try { el.dispatchEvent(new Event('change', { bubbles: true })); } catch (_) {}
+            if (id === 't-passaporte-ativo') try { window.atualizarPassaporteUI && window.atualizarPassaporteUI(); } catch (_) {}
+            if (id === 't-last-chance-ativo') try { window._toggleLastChanceForm && window._toggleLastChanceForm(false); } catch (_) {}
+            marcar(el, COR.conf);
+        });
+        (d.zero || []).forEach(function (id) { setCampo(id, 0, COR.conf); });
+        if (d.rm && typeof window._rmAplicarForm === 'function') try { window._rmAplicarForm(0, null); } catch (_) {}
     }
 
     // ===================== 4. PREENCHER O FORMULÁRIO =====================
@@ -263,6 +360,7 @@
     function aplicarProposta(P) {
         var n = 0;
         P.forEach(function (it) {
+            if (it.origem === 'extra') { if (it.aplicar === false || (it.aplicar == null && !it.manterPadrao)) desligarExtra(it.desligar); return; }
             if (it.aplicar === false) return;
             var cor = COR[it.origem] || COR.flyer;
             if (it.passaporte) {
@@ -401,12 +499,16 @@
             return '<option value="' + esc(t.id) + '"' + (EST.base && EST.base.id === t.id ? ' selected' : '') + '>' + esc(t.nome || 'Torneio') + ' · ' + brl(Number(t.buyin) || 0) + ' · ' + (Number(t.stack) || 0).toLocaleString('pt-BR') + '</option>';
         }).join('');
         var nF = EST.P.filter(function (x) { return x.origem === 'flyer'; }).length, nC = EST.P.filter(function (x) { return x.origem === 'conf'; }).length;
+        var temExtra = EST.P.some(function (x) { return x.origem === 'extra'; });
         bd.innerHTML = '<div class="grid"><div class="prev"><img src="' + EST.url + '" alt="Flyer"><div style="margin-top:.6rem"><button class="bt" data-a="outro" style="width:100%">Usar outro flyer</button></div></div><div>' +
             '<div class="lbl" style="margin-top:0">Torneio base (o que o flyer não diz)</div><select id="sft-base">' + opts + '</select>' +
             '<div class="lbl">O que vou preencher</div>' +
             '<div class="leg"><span><i style="background:' + COR.flyer + '"></i>Lido do flyer</span><span><i style="background:' + COR.base + '"></i>Do torneio base</span><span><i style="background:' + COR.conf + '"></i>Confira</span></div>' +
-            EST.P.map(function (it, i) {
+            EST.P.filter(function (it) { return it.origem !== 'extra'; }).concat(temExtra ? [{ _sep: 1 }] : [], EST.P.filter(function (it) { return it.origem === 'extra'; })).map(function (it) {
+                if (it._sep) return '<div class="lbl">Do torneio base, mas não está no flyer</div>';
+                var i = EST.P.indexOf(it);
                 var temCampo = Object.keys(it.campos || {}).length || it.passaporte || it.rm;
+                if (it.origem === 'extra') return '<div class="f base"><input type="checkbox" data-i="' + i + '"' + (it.manterPadrao ? ' checked' : '') + ' title="Marcado = manter como no torneio base"><span class="r">' + esc(it.rotulo) + '</span><div><div class="v">' + esc(it.valorTxt) + '</div><div class="t">' + (it.manterPadrao ? 'não está no flyer · vai manter (desmarque para desligar)' : 'não está no flyer · vai desligar (marque para manter)') + '</div></div></div>';
                 return '<div class="f ' + it.origem + '">' + (temCampo ? '<input type="checkbox" data-i="' + i + '" checked title="Preencher este campo">' : '<span></span>') +
                     '<span class="r">' + esc(it.rotulo) + '</span><div><div class="v">' + esc(it.valorTxt) + '</div><div class="t">' + esc(it.trecho || '') + '</div></div></div>';
             }).join('') +
