@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>StackOS · TV de Divulgação</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@700;800&display=swap" rel="stylesheet">
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none}
+  #tela{position:absolute;inset:0}
+  #msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.2vh;color:#e4e4e7;font-family:Inter,Arial,sans-serif;text-align:center;padding:4vw;box-sizing:border-box}
+  #msg b{font-size:3.2vh}#msg span{font-size:2vh;color:#a1a1aa;max-width:60ch;line-height:1.5}
+  #msg img{max-height:18vh;max-width:40vw;object-fit:contain;margin-bottom:2vh}
+  #fs{position:fixed;right:1.5vh;bottom:1.5vh;z-index:9;font:700 1.6vh Inter,Arial,sans-serif;color:#fff;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.25);border-radius:1vh;padding:1vh 1.6vh;cursor:pointer;opacity:0;transition:opacity .3s}
+  body.mexeu{cursor:default}body.mexeu #fs{opacity:1}
+</style>
+</head><body>
+<div id="tela"></div>
+<div id="msg"><b>Carregando…</b></div>
+<button id="fs" type="button">Tela cheia</button>
+<script src="/stackos-vitrine-tv.js?v=5" charset="utf-8"></script>
+<script>
+/* StackOS — TV de Divulgação (link público /divulgacao/SLUG)
+   Mostra em tela cheia os slides configurados em Configurações › TV de Divulgação.
+   Só leitura: busca a configuração pelo mesmo slug/token da TV Pública. Não mostra nada de torneio. */
+(function () {
+  'use strict';
+  var URL_SB = 'https://jvvgdkjohfomuafsafsx.supabase.co';
+  var CHAVE = 'sb_publishable_W8TlRO__dGOD539G6-9oFQ_aavbH2MA';
+  var msg = document.getElementById('msg'), tela = document.getElementById('tela');
+  var est = { clube: null, token: null, logo: '', nome: '', ctrl: null, cfgJson: '', patJson: '' };
+
+  function aviso(titulo, texto) {
+    msg.style.display = 'flex';
+    msg.innerHTML = (est.logo ? '<img src="' + est.logo.replace(/"/g, '') + '" alt="">' : '') + '<b></b>' + (texto ? '<span></span>' : '');
+    msg.querySelector('b').textContent = titulo;
+    if (texto) msg.querySelector('span').textContent = texto;
+  }
+  function req(metodo, caminho, corpo) {
+    return new Promise(function (ok, falha) {
+      var x = new XMLHttpRequest();
+      x.open(metodo, URL_SB + caminho, true);
+      x.setRequestHeader('apikey', CHAVE);
+      x.setRequestHeader('Authorization', 'Bearer ' + CHAVE);
+      x.setRequestHeader('Content-Type', 'application/json');
+      x.timeout = 20000;
+      x.onload = function () { if (x.status >= 200 && x.status < 300) { try { ok(JSON.parse(x.responseText || 'null')); } catch (e) { falha(e); } } else falha(new Error('HTTP ' + x.status)); };
+      x.onerror = x.ontimeout = function () { falha(new Error('rede')); };
+      x.send(corpo ? JSON.stringify(corpo) : null);
+    });
+  }
+  function slugDaUrl() {
+    var q = /[?&]slug=([^&]+)/.exec(location.search); if (q) return decodeURIComponent(q[1]);
+    var partes = location.pathname.replace(/^\/+|\/+$/g, '').split('/');
+    return (partes.length >= 2 && /^divulgacao(\.html)?$/.test(partes[0])) ? decodeURIComponent(partes[1]) : '';
+  }
+
+  function aplicar(cfg, pats) {
+    if (!cfg || cfg.ativo === false || cfg.erro) {
+      if (est.ctrl) { est.ctrl.destruir(); est.ctrl = null; est.cfgJson = ''; }
+      return aviso(est.nome || 'TV de Divulgação', cfg && cfg.erro ? 'Este link não é mais válido. Peça o link novo ao clube.' : 'A TV de Divulgação está desligada. Ligue em Configurações › TV de Divulgação.');
+    }
+    var j = JSON.stringify(cfg), pj = JSON.stringify(pats || []);
+    if (!est.ctrl) { est.ctrl = window.StackVitrineTV.montar(tela, { cheia: true }); est.cfgJson = ''; est.patJson = ''; }
+    msg.style.display = 'none';
+    if (pj !== est.patJson) { est.patJson = pj; est.ctrl.dados({ patrocinadores: pats || [], clubeLogo: est.logo }); }
+    if (j !== est.cfgJson) { est.cfgJson = j; est.ctrl.config(cfg); }
+    if (!est.ctrl.total()) aviso(est.nome || 'TV de Divulgação', 'Nenhum slide para mostrar agora (desligados, fora do período ou sem imagem).');
+  }
+
+  function carregarPats() {
+    return req('GET', '/rest/v1/patrocinadores?select=id,nome,logo_url,ordem&ativo=eq.true&clube_id=eq.' + encodeURIComponent(est.clube))
+      .then(function (l) { return (l || []).filter(function (p) { return p && p.logo_url; }).sort(function (a, b) { return (a.ordem || 0) - (b.ordem || 0); }); }, function () { return null; });
+  }
+  var ultimaPats = [];
+  function atualizar() {
+    return req('POST', '/rest/v1/rpc/tv_divulgacao', { p_clube_id: est.clube, p_token: est.token }).then(function (cfg) {
+      var precisaPats = cfg && cfg.slides && cfg.slides.some(function (s) { return s && s.tipo === 'apoio' && s.ativo !== false; });
+      return (precisaPats ? carregarPats() : Promise.resolve([])).then(function (p) { if (p) ultimaPats = p; aplicar(cfg, ultimaPats); });
+    }, function () { if (!est.ctrl) aviso('Sem conexão', 'Tentando de novo em instantes…'); });
+  }
+
+  function iniciar() {
+    var slug = slugDaUrl();
+    if (!slug) return aviso('Link incompleto', 'Copie o link em Configurações › TV de Divulgação.');
+    req('POST', '/rest/v1/rpc/resolver_tv_slug', { p_slug: slug }).then(function (d) {
+      if (!d || d.erro) return aviso('Link inválido', 'Peça o link novo ao clube (Configurações › TV de Divulgação).');
+      est.clube = d.clube_id; est.token = d.tv_token; est.logo = d.logo_url || ''; est.nome = d.clube_nome || '';
+      document.title = (est.nome ? est.nome + ' · ' : '') + 'TV de Divulgação';
+      atualizar();
+      setInterval(atualizar, 60000);
+    }, function () { aviso('Sem conexão', 'Tentando de novo em instantes…'); setTimeout(iniciar, 15000); });
+  }
+
+  // Tela cheia (botão aparece ao mexer o mouse) e tela sempre acesa
+  var tmr = null;
+  document.addEventListener('mousemove', function () { document.body.classList.add('mexeu'); clearTimeout(tmr); tmr = setTimeout(function () { document.body.classList.remove('mexeu'); }, 2500); });
+  document.getElementById('fs').addEventListener('click', function () {
+    var el = document.documentElement, f = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (document.fullscreenElement || document.webkitFullscreenElement) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
+    else if (f) { try { f.call(el); } catch (_) {} }
+  });
+  function acordar() { try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {}); } catch (_) {} }
+  acordar(); document.addEventListener('visibilitychange', function () { if (!document.hidden) acordar(); });
+  // Recarrega a página 1x por dia de madrugada (TV ligada por semanas não acumula memória)
+  setInterval(function () { var h = new Date(); if (h.getHours() === 5 && h.getMinutes() === 0) location.reload(); }, 60000);
+
+  if (!window.StackVitrineTV) return aviso('Erro ao carregar', 'Recarregue a página.');
+  iniciar();
+})();
+</script>
+</body></html>

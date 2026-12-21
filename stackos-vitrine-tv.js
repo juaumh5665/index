@@ -3,7 +3,7 @@
    Só exibe: recebe os números do torneio prontos (tempo, próximo nível, jogadores,
    chipcount, média) e a configuração da vitrine do clube. Não calcula nada do torneio.
 
-   API: const v = StackVitrineTV.montar(elemento);
+   API: const v = StackVitrineTV.montar(elemento [, { cheia: true }]);  // cheia = TV de Divulgação, sem a coluna do relógio
         v.config(cfgVitrine); v.dados({ timer, prox, proxAnte, jogadores, chipcount, media, patrocinadores, clubeLogo });
         v.destruir();
 */
@@ -133,6 +133,14 @@
     '.vt-qrg img{width:calc(var(--u)*46);height:calc(var(--u)*46);background:#fff;border-radius:calc(var(--u)*2);padding:calc(var(--u)*1.2)}' +
     '.vt-qrg .tx{max-width:45%;text-align:left}.vt-qrg .tx b{display:block;font-weight:400;font-size:calc(var(--u)*7.5);line-height:1.05}' +
     '.vt-qrg .tx span{display:block;font-family:Inter,Manrope,sans-serif;font-weight:700;font-size:calc(var(--u)*2.8);opacity:.85;margin-top:calc(var(--u)*1.5);white-space:pre-line}' +
+    /* tela cheia (TV de Divulgação): sem a coluna do relógio */
+    '.vt-cheia .vt-dir{padding:0}' +
+    '.vt-slide.full{left:0;right:0;top:0;bottom:0}' +
+    '.vt-full{position:absolute;inset:0;overflow:hidden;background:#000}' +
+    '.vt-full .bg{position:absolute;inset:-6%;background-size:cover;background-position:center;filter:blur(calc(var(--u)*4)) brightness(.45)}' +
+    '.vt-full img.fi{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}' +
+    '.vt-full .vt-qrb{right:calc(var(--u)*3);bottom:calc(var(--u)*4)}' +
+    '.vt-cheia .vt-dots{bottom:calc(var(--u)*1.6);z-index:2}' +
     '.vt-logo{flex:1;display:flex;align-items:center;justify-content:center}.vt-logo img{max-width:55%;max-height:60%;object-fit:contain}';
 
     function injetarCSS() {
@@ -168,8 +176,13 @@
         if (!urlOk(link)) return '';
         return '<div class="vt-qrb"><div>' + esc(texto || 'Aponte a câmera').replace(/\n/g, '<br>') + '</div><img data-qr="' + esc(urlOk(link)) + '" alt=""></div>';
     }
-    function htmlSlide(v) {
+    function slideCheio(v, cheia) { return !!(cheia && v && v.s.tipo === 'flyer' && !String(v.s.titulo || '').trim()); }
+    function htmlSlide(v, cheia) {
         var s = v.s, t = s.tipo;
+        if (slideCheio(v, cheia)) {
+            var u = esc(urlOk(s.imagem));
+            return '<div class="vt-full"><div class="bg" style="background-image:url(\'' + u + '\')"></div><img class="fi" src="' + u + '" alt="">' + qrBox(s.qr_link, s.qr_texto) + '</div>';
+        }
         var tag = '<div class="vt-tag"><i></i>' + esc((s.titulo || TITULO[t] || '').toUpperCase()) + '</div>';
         var corpo = '';
         if (t === 'agenda') {
@@ -207,15 +220,16 @@
         return tag + '<div class="vt-corpo">' + corpo + '</div>';
     }
 
-    function montar(host) {
+    function montar(host, opcoes) {
         injetarCSS();
-        var raiz = document.createElement('div'); raiz.className = 'vt-root';
-        raiz.innerHTML =
+        var cheia = !!(opcoes && opcoes.cheia);
+        var raiz = document.createElement('div'); raiz.className = 'vt-root' + (cheia ? ' vt-cheia' : '');
+        raiz.innerHTML = (cheia ? '' :
             '<div class="vt-esq"><div class="vt-k">INTERVALO</div><div class="vt-tim" data-f="timer">--:--</div>' +
             '<div data-b="prox"><div class="vt-sep"></div><div class="vt-lb">PRÓXIMO NÍVEL</div><div class="vt-v" data-f="prox"></div></div>' +
             '<div data-b="jog"><div class="vt-sep"></div><div class="vt-lb">JOGADORES</div><div class="vt-v" data-f="jog"></div></div>' +
             '<div data-b="chip"><div class="vt-sep"></div><div class="vt-lb">CHIPCOUNT</div><div class="vt-v" data-f="chip"></div></div>' +
-            '<div data-b="media"><div class="vt-sep"></div><div class="vt-lb">MÉDIA DE FICHAS</div><div class="vt-v" data-f="media"></div></div></div>' +
+            '<div data-b="media"><div class="vt-sep"></div><div class="vt-lb">MÉDIA DE FICHAS</div><div class="vt-v" data-f="media"></div></div></div>') +
             '<div class="vt-dir"><div class="vt-slide"></div><div class="vt-slide"></div><div class="vt-dots"></div></div>';
         host.appendChild(raiz);
         var cfg = {}, dados = {}, lista = [], chave = '', idx = 0, inicioSlide = Date.now(), camada = 0, ro = null;
@@ -239,7 +253,8 @@
         function caber(el) {
             if (!el) return;
             el.style.fontSize = '';
-            var larg = (raiz.querySelector('.vt-esq').clientWidth || 0) * 0.86;
+            var esq = raiz.querySelector('.vt-esq'); if (!esq) return;
+            var larg = (esq.clientWidth || 0) * 0.86;
             if (!larg) return;
             var w = el.getBoundingClientRect().width / (raiz.getBoundingClientRect().width / (raiz.offsetWidth || 1) || 1);
             if (w > larg) { var fs = parseFloat(getComputedStyle(el).fontSize) || 0; if (fs) el.style.fontSize = Math.floor(fs * larg / w) + 'px'; }
@@ -271,9 +286,10 @@
         function mostrar(i, semFade) {
             var camadas = raiz.querySelectorAll('.vt-slide');
             var prox = camadas[camada ^ 1], atual = camadas[camada];
-            var html = lista.length ? htmlSlide(lista[i]) : (dados.clubeLogo ? '<div class="vt-logo"><img src="' + esc(dados.clubeLogo) + '" alt=""></div>' : '');
-            if (semFade) { atual.innerHTML = html; atual.classList.add('on'); prox.classList.remove('on'); preencherQRs(atual); }
-            else { prox.innerHTML = html; preencherQRs(prox); prox.classList.add('on'); atual.classList.remove('on'); camada ^= 1; }
+            var cheio = lista.length ? slideCheio(lista[i], cheia) : false;
+            var html = lista.length ? htmlSlide(lista[i], cheia) : (dados.clubeLogo ? '<div class="vt-logo"><img src="' + esc(dados.clubeLogo) + '" alt=""></div>' : '');
+            if (semFade) { atual.classList.toggle('full', cheio); atual.innerHTML = html; atual.classList.add('on'); prox.classList.remove('on'); preencherQRs(atual); }
+            else { prox.classList.toggle('full', cheio); prox.innerHTML = html; preencherQRs(prox); prox.classList.add('on'); atual.classList.remove('on'); camada ^= 1; }
             inicioSlide = Date.now();
         }
         var timer = setInterval(function () {
