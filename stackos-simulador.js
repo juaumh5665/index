@@ -414,6 +414,7 @@
                     row('Rake (' + (Number(t.rake) || 0) + '%)', fm(rake)) +
                     row('Staff cascata', fm(cascata)) + row('Staff fixo', fm(fixo)) +
                     row('Taxa adm.', fm(taxaAdm)) +
+                    ((typeof _rankingRetido === 'function' && _rankingRetido(t) > 0) ? row('Separado para o ranking (' + Number(t.rankingRakePct) + '%)', fm(_rankingRetido(t)), '#fdba74') : '') +
                     row('Prize pool', fm(prize), '#86efac') +
                     '<div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#a1a1aa;margin:14px 0 6px">Premiação</div><div id="sim-payout"></div>' +
                 '</div></div>' +

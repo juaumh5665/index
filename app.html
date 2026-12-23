@@ -7644,7 +7644,10 @@ document.addEventListener('DOMContentLoaded', function(){
             </div>
             <div style="padding:.85rem 1rem;background:rgba(132,204,22,.04);border:1px solid rgba(132,204,22,.15);border-radius:.6rem;">
                 <div style="font-size:.65rem;color:#84cc16;font-weight:700;text-transform:uppercase;letter-spacing:.08em;margin-bottom:.5rem;"><i class="fa-solid fa-sack-dollar"></i> Premiação Acumulada</div>
-                <div style="font-size:.7rem;color:#71717a;margin-bottom:.5rem;">% do rake de cada torneio é acumulada neste ranking. Valor definido no torneio.</div>
+                <div style="font-size:.7rem;color:#71717a;margin-bottom:.5rem;">Uma % da premiação de cada torneio vinculado soma aqui. A % é definida ao criar o torneio.</div>
+                <label class="inp-label">Total acumulado hoje (R$)</label>
+                <input id="rk-total-hoje" class="inp" inputmode="decimal" autocomplete="off" placeholder="0,00" oninput="_rkTotalTexto()">
+                <div id="rk-total-texto" style="font-size:.7rem;color:#71717a;margin:.35rem 0 .85rem;"></div>
                 <label class="inp-label">Distribuição (linha = posição, valor em %)</label>
                 <textarea id="rk-premios-pct" class="inp" rows="5" style="font-family:inherit;resize:vertical;" placeholder="50&#10;30&#10;20"></textarea>
                 <div style="font-size:.7rem;color:#71717a;margin-top:.35rem;">Somando as linhas deve dar 100%. Ex: 50/30/20 divide entre top 3.</div>
@@ -8873,8 +8876,9 @@ document.addEventListener('DOMContentLoaded', function(){
                             </select>
                         </div>
                         <div style="margin-top:.5rem;">
-                            <label class="inp-label">% do rake que vai para premiação do ranking</label>
+                            <label class="inp-label">% da premiação que vai para o ranking</label>
                             <input id="t-ranking-rake-pct" type="number" value="0" step="0.5" min="0" max="100" class="inp" placeholder="0 = sem repasse" onchange="t2AtualizarStatusRanking()">
+                            <div style="font-size:.7rem;color:#71717a;margin-top:.35rem;">Sai da premiação deste torneio, depois do rake e do staff, e soma no ranking escolhido. Não mexe no rake.</div>
                         </div>
                     </div>
                 </div>
@@ -12773,6 +12777,8 @@ function _torneioToDb(t) {
         capile_modo: t.capileModo || 'pote',
         ranking_id: t.rankingId || null,
         ranking_rake_pct: t.rankingRakePct || 0,
+        ranking_base: t.rankingBase || null,
+        premio_ranking: _premioRankingDb(t),  // só exibição: página pública do ranking
         blinds: t.blinds || [],
         nivel_atual: t.nivelAtual || 0,
         tempo_total: t.tempoTotal || 0,
@@ -12826,6 +12832,14 @@ function _prizePoolParaTv(t) {
     try {
         if (!t || !Array.isArray(t.entries)) return null;
         const v = getPrize(t);
+        return (typeof v === 'number' && isFinite(v)) ? Math.round(v * 100) / 100 : null;
+    } catch (_) { return null; }
+}
+
+function _premioRankingDb(t) {
+    try {
+        if (!t || !Array.isArray(t.entries)) return null;
+        const v = _rankingAporte(t);
         return (typeof v === 'number' && isFinite(v)) ? Math.round(v * 100) / 100 : null;
     } catch (_) { return null; }
 }
@@ -14348,6 +14362,7 @@ function _torneioFromDb(r, entries, elims, jackpots, mesas) {
         bountyKoSplit: parseFloat(r.bounty_ko_split || 50),
         rankingId: r.ranking_id,
         rankingRakePct: parseFloat(r.ranking_rake_pct || 0),
+        rankingBase: r.ranking_base || null,
         createdAt: r.criado_em ? new Date(r.criado_em).getTime() : null,
         blinds: r.blinds || [],
         nivelAtual: r.nivel_atual || 0,
@@ -14502,6 +14517,7 @@ function _rankingToDb(r) {
         formula:     r.formula || null,
         custom_pontos: Array.isArray(r.customPontos) ? r.customPontos : null,
         premios_pct:   Array.isArray(r.premiosPct) ? r.premiosPct : null,
+        valor_acumulado: Number(r.valorInformado) || 0,
         // Pontos por jogador (fórmula escalonada) + saldo inicial importado + ajustes manuais
         pontos_config: {
             base: Number(r.base) || 10,
@@ -14524,6 +14540,7 @@ function _rankingFromDb(row) {
         formula: row.formula || '',
         customPontos: Array.isArray(row.custom_pontos) ? row.custom_pontos : [],
         premiosPct:   Array.isArray(row.premios_pct) ? row.premios_pct : [],
+        valorInformado: Number(row.valor_acumulado) || 0,
         base: (row.pontos_config && Number(row.pontos_config.base)) || 10,
         saldoInicial: (row.pontos_config && Array.isArray(row.pontos_config.saldoInicial)) ? row.pontos_config.saldoInicial : [],
         ajustes: (row.pontos_config && Array.isArray(row.pontos_config.ajustes)) ? row.pontos_config.ajustes : [],
@@ -15609,7 +15626,7 @@ function compartilharWhatsApp() {
     const totalEntries = (t.entries || []).length;
     const buyin = Number(t.buyin || 0);
     const rakePct = Number(t.rake || 0);
-    const prizePool = totalEntries * buyin * (1 - rakePct/100);
+    const prizePool = _rankingRetido(t) > 0 ? getPrize(t) : totalEntries * buyin * (1 - rakePct/100);
     
     let msg = `🏆 *${t.nome}*\n\n`;
     if (sbClube?.nome) msg += `🎰 ${sbClube.nome}\n\n`;
@@ -15802,7 +15819,8 @@ function gerarResumoFinanceiroTorneio() {
     const staffCascata = getStaffCascata(t);
     const staffFixo = getStaffFixo(t);
     const passaporte = getPassaporteTotal(t);
-    const bruto = prize + rake + staffCascata; // bruto = prize + rake + staffCascata (staffFixo é por fora)
+    const doRanking = _rankingRetido(t);
+    const bruto = prize + doRanking + rake + staffCascata; // bruto = prize + rake + staffCascata (staffFixo é por fora)
 
     const agora = new Date();
     const hora = agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -15835,6 +15853,7 @@ function gerarResumoFinanceiroTorneio() {
     msg += `💰 *FINANCEIRO*\n`;
     msg += `• Arrecadação bruta: ${formatMoney(bruto)}\n`;
     msg += `• Prize pool: ${formatMoney(prize)}\n`;
+    if (doRanking > 0) msg += `• Ranking (${Number(t.rankingRakePct)}%): ${formatMoney(doRanking)}\n`;
     msg += `• Rake (${Number(t.rake || 0)}%): ${formatMoney(rake)}\n`;
     if (staff > 0) {
         msg += `• Staff total: ${formatMoney(staff)}\n`;
@@ -28938,7 +28957,8 @@ function saveTournament() {
         jackpotValor,                                                            // R$ pago por cada fichas extras (jackpot)
         jackpotFichas,                                                           // quantas fichas o jackpot entrega
         rankingId,                                                               // vincula a um ranking
-        rankingRakePct,                                                          // % do rake que vai para premiação do ranking
+        rankingRakePct,                                                          // % da premiação que vai para o ranking
+        rankingBase:  (rankingId && rankingRakePct > 0) ? 'premio' : null,       // desconta da premiação deste torneio
         buyin:        (function() {
             const v = parseFloat(document.getElementById('t-buyin').value);
             return (isNaN(v) || v < 0) ? 100 : v; // permite 0 (buy-in free) mas não NaN/negativo
@@ -31080,6 +31100,10 @@ async function _salvarEditarTorneio() {
     if (_elRk && String(t.rankingId || '') !== String(_elRk.value || '')) {
         const _rkAntes = t.rankingId || null;
         t.rankingId = _elRk.value || null;
+        // Torneio ainda aberto: o desconto acompanha o ranking. Encerrado não muda de valor.
+        if (!['finished', 'encerrado'].includes(String(t.status || ''))) {
+            t.rankingBase = (t.rankingId && Number(t.rankingRakePct) > 0) ? 'premio' : null;
+        }
         try { logAudit && logAudit('TORNEIO_EDITA', 'Ranking do torneio "' + t.nome + '": ' + (_rkAntes || 'nenhum') + ' → ' + (t.rankingId || 'nenhum'), { id: t.id }); } catch (_) {}
     }
     const novoReentry = parseInt(document.getElementById('edit-reentry-ate').value);
@@ -31652,6 +31676,9 @@ function renderTabFinanceiro() {
         linhas.push({ label: 'Bounties (KO)', sub: t.tipo === 'knockout' ? '100% do líquido vira bounty' : `${Number(t.pkoSplit != null ? t.pkoSplit : t.bountyKoSplit) || 0}% do líquido vai pros bounties`, val: '—', tipo: 'bounty' });
     }
 
+    if (_rankingRetido(t) > 0) {
+        linhas.push({ label: `Ranking (${Number(t.rankingRakePct)}%)`, sub: 'Separado da premiação para o ranking', val: '−' + formatMoney(_rankingRetido(t)), tipo: 'bounty' });
+    }
     linhas.push({ label: 'Prize Pool', sub: '', val: formatMoney(prize), tipo: 'prize' });
     
     // LOTE 5: Taxa Administrativa — soma à parte (não entra no rake nem no prize)
@@ -39498,7 +39525,38 @@ setInterval(() => {
     } catch (_) {}
 }, 1000);
 
+// Parte da premiação que vai para o RANKING. Só existe em torneio marcado com
+// rankingBase 'premio' (criado já com ranking e %). Torneio antigo não tem a marca: 0.
+function _rankingRetido(t) {
+    if (!t || t.rankingBase !== 'premio') return 0;
+    const pct = Math.max(0, Math.min(100, Number(t.rankingRakePct) || 0));
+    if (!pct) return 0;
+    return Math.round(Math.max(0, _getPrizeCheio(t)) * pct) / 100;
+}
+
+// Quanto este torneio soma na premiação do ranking. Antigos: % do rake (só informativo, como sempre foi).
+function _rankingAporte(t) {
+    if (!t) return 0;
+    if (t.rankingBase === 'premio') return _rankingRetido(t);
+    return getRake(t) * (t.rankingRakePct || 0) / 100;
+}
+
+// Premiação do ranking = torneios vinculados + diferença informada pelo clube
+function _rankingSomaTorneios(r) {
+    return torneios.filter(t => t.rankingId == r.id).reduce((s, t) => s + _rankingAporte(t), 0);
+}
+function _rankingPremiacao(r) {
+    return Math.max(0, money(_rankingSomaTorneios(r) + (Number(r.valorInformado) || 0)));
+}
+
+// Premiação a pagar no torneio (já sem a parte do ranking, quando houver)
 function getPrize(t) {
+    const cheio = _getPrizeCheio(t);
+    const ranking = _rankingRetido(t);
+    return ranking > 0 ? Math.max(0, cheio - ranking) : cheio;
+}
+
+function _getPrizeCheio(t) {
     // Prize = (Bruto_comRake - Rake - Staff_que_sai_do_prize) + Bruto_semRake
     // Regras:
     //   - Staff CASCATA (% pós-rake) → SAI do prize (vai pros dealers)
@@ -48195,6 +48253,7 @@ function renderPainelDono() {
                         ${lin('Rake', formatMoney(L.rake), '#fbbf24')}
                         ${lin('Staff', formatMoney(L.staff), '#f9a8d4')}
                         ${L.taxa > 0 ? lin('Taxa administrativa', formatMoney(L.taxa), '#fdba74') : ''}
+                        ${_rankingRetido(t) > 0 ? lin('Separado para o ranking', formatMoney(_rankingRetido(t)), '#fdba74') : ''}
                         ${lin('Prize pool', formatMoney(L.prize), '#86efac')}
                         ${L.premPrevista > 0 ? lin('Premiação prevista', formatMoney(L.premPrevista)) : ''}
                         ${lin('Premiação paga (registrada)', formatMoney(L.premPaga), L.premPaga > 0 ? '#86efac' : '#71717a')}
@@ -53986,6 +54045,44 @@ function onRankingFormulaChange() {
     if (esc) esc.style.display = formula === 'escalonada' ? 'block' : 'none';
 }
 
+// Campo "Total acumulado hoje": o clube digita o total e guardamos só a diferença
+// para o que os torneios já somaram. Assim os próximos torneios continuam somando.
+function _rkLerValor(txt) {
+    let v = String(txt == null ? '' : txt).replace(/[^\d.,-]/g, '');
+    if (!v) return 0;
+    if (v.includes(',')) v = v.replace(/\./g, '').replace(',', '.');
+    else if (/^\d{1,3}(\.\d{3})+$/.test(v)) v = v.replace(/\./g, '');
+    const n = Number(v);
+    return isFinite(n) ? n : NaN;
+}
+function _rkTotalAbrir(r) {
+    const el = document.getElementById('rk-total-hoje');
+    if (!el) return;
+    el.value = (r ? _rankingPremiacao(r) : 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    el.dataset.inicial = el.value;
+    _rkTotalTexto();
+}
+function _rkTotalTexto() {
+    const el = document.getElementById('rk-total-hoje'), tx = document.getElementById('rk-total-texto');
+    if (!el || !tx) return;
+    const r = rankings.find(x => String(x.id) === String(document.getElementById('rk-edit-id').value));
+    const soma = r ? money(_rankingSomaTorneios(r)) : 0;
+    const total = _rkLerValor(el.value);
+    if (isNaN(total) || total < 0) { tx.innerText = 'Digite um valor válido, ex.: 1.250,00'; return; }
+    const dif = money(total - soma);
+    tx.innerText = 'Torneios já somaram ' + formatMoney(soma) + (dif ? (dif > 0 ? ' + ' : ' − ') + formatMoney(Math.abs(dif)) + ' informado pelo clube' : '')
+        + '. Os próximos torneios continuam somando sozinhos. Não mexe no caixa.';
+}
+// Novo valor informado; null = campo inválido
+function _rkInformadoDoForm(r) {
+    const el = document.getElementById('rk-total-hoje');
+    const atual = r ? (Number(r.valorInformado) || 0) : 0;
+    if (!el || el.value === el.dataset.inicial) return atual; // não mexeu: não altera
+    const total = _rkLerValor(el.value);
+    if (isNaN(total) || total < 0 || total > 99999999) return null;
+    return money(total - (r ? _rankingSomaTorneios(r) : 0));
+}
+
 function openModalRanking() {
     document.getElementById('modal-ranking-titulo').innerText = 'Novo Ranking';
     document.getElementById('rk-edit-id').value = '';
@@ -53996,6 +54093,7 @@ function openModalRanking() {
     document.getElementById('rk-formula').value = 'posicao_fixa';
     document.getElementById('rk-custom-pontos').value = '100\n80\n60\n50\n40\n30\n20\n10';
     document.getElementById('rk-premios-pct').value = '50\n30\n20';
+    _rkTotalAbrir(null);
     if (document.getElementById('rk-base')) document.getElementById('rk-base').value = 10;
     onRankingFormulaChange();
     openModal('modal-ranking');
@@ -54109,8 +54207,15 @@ async function salvarRanking() {
     const nome = document.getElementById('rk-nome').value.trim();
     if (!nome) return showToast('⚠️ Nome obrigatório');
     const editId = document.getElementById('rk-edit-id').value;
+    const _rkAtual = editId ? rankings.find(x => String(x.id) === String(editId)) : null;
+    const _rkInformado = _rkInformadoDoForm(_rkAtual);
+    if (_rkInformado === null) return showToast('⚠️ Total acumulado inválido. Ex.: 1.250,00');
+    if (_rkInformado !== (_rkAtual ? (Number(_rkAtual.valorInformado) || 0) : 0)) {
+        try { logAudit && logAudit('RANKING_PREMIACAO', 'Total acumulado do ranking "' + nome + '" informado: ' + document.getElementById('rk-total-hoje').value, { id: editId || null }); } catch (_) {}
+    }
     const dados = {
         nome,
+        valorInformado: _rkInformado,
         descricao: document.getElementById('rk-descricao').value.trim(),
         inicio:    document.getElementById('rk-inicio').value,
         fim:       document.getElementById('rk-fim').value,
@@ -54172,6 +54277,7 @@ function editarRanking(id) {
     document.getElementById('rk-formula').value = r.formula;
     document.getElementById('rk-custom-pontos').value = (r.customPontos || []).join('\n');
     document.getElementById('rk-premios-pct').value = (r.premiosPct || []).join('\n');
+    _rkTotalAbrir(r);
     if (document.getElementById('rk-base')) document.getElementById('rk-base').value = Number(r.base) || 10;
     onRankingFormulaChange();
     openModal('modal-ranking');
@@ -54208,9 +54314,7 @@ function renderRankingsList() {
     el.innerHTML = rankings.map(r => {
         const torneiosVinculados = torneios.filter(t => t.rankingId == r.id);
         const pontuacoes = calcularPontuacoesRanking(r);
-        const premioAcumulado = torneiosVinculados.reduce((s, t) => {
-            return s + getRake(t) * (t.rankingRakePct || 0) / 100;
-        }, 0);
+        const premioAcumulado = _rankingPremiacao(r);
         const top3 = pontuacoes.slice(0, 3);
         return `
         <div class="t-card" style="padding:1.25rem 1.5rem;">
@@ -54341,8 +54445,7 @@ function abrirRankingCompleto(rankId) {
     const r = rankings.find(x => String(x.id) === String(rankId));
     if (!r) return;
     const pontuacoes = calcularPontuacoesRanking(r);
-    const torneiosVinc = torneios.filter(t => t.rankingId == r.id);
-    const premio = money(torneiosVinc.reduce((s,t) => s + getRake(t) * (t.rankingRakePct||0) / 100, 0));
+    const premio = _rankingPremiacao(r);
 
     const lista = pontuacoes.map((p, i) => {
         const prem = (r.premiosPct && r.premiosPct[i]) ? money(premio * r.premiosPct[i] / 100) : 0;
@@ -59956,7 +60059,7 @@ if (typeof localStorage !== 'undefined' && localStorage.getItem('ps_debug') === 
 <!-- StackSangeur (painel do caixa): só liga em clube com feature_sangeur; não altera nada do app -->
 <script src="/stacksangeur-caixa.js?v=6" defer></script>
 <script src="/stackos-abertos.js?v=1" defer></script>
-<script src="/stackos-simulador.js?v=14" defer></script>
+<script src="/stackos-simulador.js?v=15" defer></script>
 <script src="/stackos-relogio-controle.js?v=4" defer></script>
 <script src="/stackos-dispositivos.js?v=2" defer></script>
 <script src="/stackos-ranking.js?v=2" defer></script>
@@ -60304,7 +60407,7 @@ function atualizarComprovanteUI() {
     } else {
       const nome = opt ? opt.textContent : 'Vinculado';
       const pct = parseFloat((document.getElementById('t-ranking-rake-pct') || {}).value || 0);
-      elStatus.textContent = pct > 0 ? nome + ' · ' + pct + '% rake' : nome;
+      elStatus.textContent = pct > 0 ? nome + ' · ' + pct + '% da premiação' : nome;
       elStatus.classList.add('t2-active');
     }
   };
@@ -60464,7 +60567,7 @@ function atualizarComprovanteUI() {
       feats += _rtFeat(!!t.buyinPromoAtivo, 'Early Bird', t.buyinPromoAtivo ? ('R$ ' + (t.buyinPromoValor || 0) + ' até N' + (t.buyinPromoAteNivel || '?')) : 'Desativado');
       feats += _rtFeat(!!t.staffCascataAtivo, 'Staff cascata', t.staffCascataAtivo ? ((t.staffPct || 0) + '%') : 'Desativado');
       feats += _rtFeat(!!t.staffFixoAtivo, 'Staff fixo', t.staffFixoAtivo ? ('R$ ' + (t.staffFixoValor || 0)) : 'Desativado');
-      feats += _rtFeat(!!((t.rankingRakePct || 0) > 0), 'Ranking mensal', (t.rankingRakePct || 0) > 0 ? (t.rankingRakePct + '% do rake') : 'Desativado');
+      feats += _rtFeat(!!((t.rankingRakePct || 0) > 0), 'Ranking mensal', (t.rankingRakePct || 0) > 0 ? (t.rankingRakePct + (t.rankingBase === 'premio' ? '% da premiação' : '% do rake')) : 'Desativado');
 
       return '<div onclick="_selecionarRepetir(\'' + t.id + '\')" style="background:#18181b;border:1.5px solid ' + (sel ? '#f59e0b' : '#1e1e23') + ';border-radius:.7rem;padding:1rem 1.1rem;cursor:pointer;position:relative;transition:all .18s;' + (sel ? 'box-shadow:0 0 0 1px rgba(245,158,11,.5);background:rgba(245,158,11,.03);' : '') + '">'
         // Check indicator
