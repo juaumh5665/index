@@ -4745,7 +4745,7 @@ document.addEventListener('DOMContentLoaded', function(){
                             <div><label class="inp-label">Small Blind R$</label><input id="cfg-cash-sb" type="number" step="0.5" class="inp" value="1"></div>
                             <div><label class="inp-label">Big Blind R$</label><input id="cfg-cash-bb" type="number" step="0.5" class="inp" value="2"></div>
                             <div><label class="inp-label">Buy-in Mínimo R$</label><input id="cfg-cash-bmin" type="number" class="inp" value="50"></div>
-                            <div><label class="inp-label">Buy-in Máximo R$</label><input id="cfg-cash-bmax" type="number" class="inp" value="200"></div>
+                            <div><label class="inp-label">Buy-in Máximo R$</label><input id="cfg-cash-bmax" type="number" max="1000000" class="inp" value="200"></div>
                             <div style="grid-column:1/-1;"><label class="inp-label">Rake Padrão %</label><input id="cfg-cash-rake" type="number" step="0.5" class="inp" value="0"></div>
                         </div>
                         <button onclick="salvarConfigCash()" class="btn-gold" style="padding:.8rem;border-radius:.6rem;margin-top:1.25rem;width:100%;">Salvar Padrões de Cash Game</button>
@@ -7785,7 +7785,7 @@ document.addEventListener('DOMContentLoaded', function(){
             <div><label class="inp-label">Nome da Mesa *</label><input id="cm-nome" class="inp" placeholder="Ex: Mesa 1 NL 1/2"></div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem;">
                 <div><label class="inp-label">Buy-in Mín R$</label><input id="cm-bmin" type="number" step="1" min="0" value="50" class="inp"></div>
-                <div><label class="inp-label">Buy-in Máx R$</label><input id="cm-bmax" type="number" step="1" min="0" value="200" class="inp"></div>
+                <div><label class="inp-label">Buy-in Máx R$</label><input id="cm-bmax" type="number" step="1" min="0" max="1000000" value="200" class="inp"></div>
             </div>
             <div>
                 <label class="inp-label">Lugares na mesa</label>
@@ -7851,7 +7851,7 @@ document.addEventListener('DOMContentLoaded', function(){
             <div><label class="inp-label">Nome da Mesa</label><input id="em-nome" class="inp"></div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem;">
                 <div><label class="inp-label">Buy-in Mín R$</label><input id="em-bmin" type="number" step="1" min="0" class="inp"></div>
-                <div><label class="inp-label">Buy-in Máx R$</label><input id="em-bmax" type="number" step="1" min="0" class="inp"></div>
+                <div><label class="inp-label">Buy-in Máx R$</label><input id="em-bmax" type="number" step="1" min="0" max="1000000" class="inp"></div>
             </div>
             <div>
                 <label class="inp-label">Lugares na mesa</label>
@@ -12313,7 +12313,7 @@ async function _processarMudancaRealtime(tipo, payload) {
             try {
                 const { data: cmRows } = await sb.from('cash_mesas').select('*').eq('clube_id', clubeId);
                 if (cmRows) {
-                    cashMesas = cmRows.map(_cashFromDb); // _cashFromDb preserva jogadores do cache
+                    cashMesas = _cashJuntarNaoConfirmadas(cmRows.map(_cashFromDb), clubeId); // _cashFromDb preserva jogadores do cache
                     // Recarrega sessões pra ter jogadores atualizados
                     await _carregarSessoesCash(clubeId);
                     localStorage.setItem('ps_cash_mesas', JSON.stringify(cashMesas));
@@ -12830,19 +12830,27 @@ function _prizePoolParaTv(t) {
     } catch (_) { return null; }
 }
 
+// Valor acima do que a coluna aceita faz o banco recusar a mesa inteira (e ela se perde).
+// Aqui o número é aparado no limite da coluna — só no envio, não muda nada na tela.
+function _cashNumDb(v, max) {
+    const n = Number(v);
+    if (!isFinite(n)) return n > 0 ? max : 0;
+    return Math.max(-max, Math.min(max, n));
+}
+
 function _cashToDb(m) {
     return {
         id: m.id,
         clube_id: sbClube ? sbClube.id : null,
         nome: m.nome || 'Mesa',
-        sb: m.sb || 0,
-        bb: m.bb || 0,
-        bmin: m.bmin || 0,
-        bmax: m.bmax || 0,
+        sb: _cashNumDb(m.sb || 0, 999999),
+        bb: _cashNumDb(m.bb || 0, 999999),
+        bmin: _cashNumDb(m.bmin || 0, 99999999),
+        bmax: _cashNumDb(m.bmax || 0, 99999999),
         max_jogadores: _cashMaxLugares(m),
-        rake_pct: m.rakePct || 0,
+        rake_pct: _cashNumDb(m.rakePct || 0, 999),
         modo: m.modo || 'livre',
-        duracao_h: m.duracaoH || null,
+        duracao_h: m.duracaoH ? _cashNumDb(m.duracaoH, 999) : null,
         fichas_iniciais: m.fichasIniciais || null,
         contagem_inicial: m.contagemInicial || null,
         contagem_final: m.contagemFinal || null,
@@ -12955,6 +12963,138 @@ function _cashSessaoFromDb(r) {
     };
 }
 
+// ============================================================
+// MESA DE CASH AINDA NÃO CONFIRMADA NO BANCO (_naoConfirmada)
+// Toda mesa nasce com essa marca; ela só sai quando o banco confirma a mesa E os jogadores.
+// Enquanto existir, recarregar a página / receber dados do banco nunca descarta a mesa.
+// ============================================================
+function _guardarMesasCashNaoEnviadas() {
+    try {
+        let lista = [];
+        try { lista = Array.isArray(cashMesas) && cashMesas.length ? cashMesas : JSON.parse(localStorage.getItem('ps_cash_mesas') || '[]'); } catch (_) {}
+        const pend = (lista || []).filter(m => m && m.id && m._naoConfirmada);
+        if (!pend.length) return;
+        const clube = localStorage.getItem('ps_cache_clube_id') || (sbClube && sbClube.id) || null;
+        if (!clube) return;
+        const doClube = pend.map(m => Object.assign({}, m, { _clubeId: m._clubeId || clube }));
+        let antes = [];
+        try { antes = JSON.parse(localStorage.getItem('ps_cash_resgate') || '[]') || []; } catch (_) {}
+        const novos = new Set(doClube.map(m => m.id));
+        localStorage.setItem('ps_cash_resgate', JSON.stringify(antes.filter(m => m && !novos.has(m.id)).concat(doClube)));
+    } catch (e) { console.warn('[RESGATE] cash guardar:', e); }
+}
+
+// Junta à lista vinda do banco as mesas locais que o banco ainda não tem.
+function _cashJuntarNaoConfirmadas(doBanco, clubeId) {
+    try {
+        const ids = new Set(doBanco.map(m => String(m.id)));
+        let resgate = [];
+        try { resgate = JSON.parse(localStorage.getItem('ps_cash_resgate') || '[]') || []; } catch (_) {}
+        const cand = (Array.isArray(cashMesas) ? cashMesas : []).concat(resgate);
+        // Mesa já está no banco, mas os jogadores guardados aqui não foram confirmados
+        resgate.forEach(r => {
+            if (!r || !r._naoConfirmada || (r._clubeId && String(r._clubeId) !== String(clubeId))) return;
+            const b = doBanco.find(x => String(x.id) === String(r.id));
+            if (b && !b._naoConfirmada) { b.jogadores = r.jogadores || []; b._naoConfirmada = true; b._clubeId = r._clubeId; }
+        });
+        const parciais = doBanco.filter(m => m._naoConfirmada);
+        const extras = [];
+        cand.forEach(m => {
+            if (!m || !m.id || !m._naoConfirmada || ids.has(String(m.id))) return;
+            if (m._clubeId && String(m._clubeId) !== String(clubeId)) return;
+            ids.add(String(m.id));
+            extras.push(m);
+        });
+        const reenviar = extras.concat(parciais);
+        if (!reenviar.length) return doBanco;
+        console.warn('[CASH] ' + reenviar.length + ' mesa(s) ainda não confirmada(s) no banco — mantida(s) e reenviando');
+        setTimeout(() => reenviar.forEach(m => _markDirty('cashMesas', m.id)), 1500);
+        return doBanco.concat(extras);
+    } catch (e) { console.warn('[CASH] juntar não confirmadas:', e); return doBanco; }
+}
+
+// Banco confirmou a mesa: envia os jogadores que foram recusados antes dela existir e tira a marca.
+async function _cashConfirmarMesas(ids) {
+    for (const id of ids) {
+        const m = cashMesas.find(x => x.id === id);
+        if (!m || !m._naoConfirmada) continue;
+        const linhas = (x) => (x.jogadores || []).filter(j => j && j.id).map(j => _cashSessaoToDb(j, id));
+        const sess = linhas(m), enviado = JSON.stringify(sess);
+        if (sess.length) {
+            const { error } = await sb.from('cash_sessoes').upsert(sess);
+            if (error) { const e = new Error(error.message); e.code = error.code; e.mesaId = id; throw e; }
+        }
+        const atual = cashMesas.find(x => x.id === id);
+        if (atual) {
+            // entrada, recompra ou saída durante o envio: confirma na próxima rodada
+            if (JSON.stringify(linhas(atual)) !== enviado) continue;
+            delete atual._naoConfirmada;
+        }
+        delete m._naoConfirmada;
+        try {
+            localStorage.setItem('ps_cash_mesas', JSON.stringify(cashMesas));
+            const r = JSON.parse(localStorage.getItem('ps_cash_resgate') || '[]').filter(x => x && x.id !== id);
+            if (r.length) localStorage.setItem('ps_cash_resgate', JSON.stringify(r)); else localStorage.removeItem('ps_cash_resgate');
+        } catch (_) {}
+    }
+}
+
+// Aviso fixo: a mesa não foi salva. Some sozinho quando salvar.
+function _cashAvisoNaoSalva(mesas) {
+    let el = document.getElementById('cash-aviso-nao-salva');
+    if (!mesas || !mesas.length) { if (el) el.remove(); return; }
+    if (!el) {
+        el = document.createElement('div');
+        el.id = 'cash-aviso-nao-salva';
+        el.style.cssText = 'position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99998;width:min(620px,calc(100vw - 24px));box-sizing:border-box;background:#450a0a;border:2px solid #ef4444;border-radius:.75rem;padding:.9rem 1.1rem;color:#fff;font-family:Manrope,sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.6);display:flex;gap:1rem;align-items:center;flex-wrap:wrap;';
+        document.body.appendChild(el);
+    }
+    const nomes = mesas.map(m => esc(m.nome || 'Mesa')).join(', ');
+    el.innerHTML = '<div style="flex:1;min-width:220px;"><div style="font-weight:800;font-size:.95rem;">⚠️ Mesa de cash não salva: ' + nomes + '</div>'
+        + '<div style="font-size:.8rem;color:#fecaca;margin-top:.2rem;line-height:1.4;">O banco recusou a gravação. Não feche esta página e avise o suporte. O sistema continua tentando.</div></div>'
+        + '<button type="button" onclick="_agendarSync()" style="background:#ef4444;border:0;color:#fff;font-weight:800;padding:.6rem 1rem;border-radius:.5rem;cursor:pointer;font-family:inherit;">Tentar agora</button>';
+}
+
+// Envio das mesas de cash. Se uma mesa for recusada, as outras continuam sendo salvas.
+async function _syncCashMesas(isFull) {
+    const ids = [..._syncQueue.cashMesas];
+    const rows = ids.map(id => cashMesas.find(m => m.id === id)).filter(Boolean).map(_cashToDb);
+    if (!rows.length) return;
+    const falhou = new Map();
+    let recusa = false;
+    try {
+        const r = await _syncUpsertDiff(rows, 'cash_mesas', 'cashMesas', { forcarFull: isFull });
+        if (r && r.rlsBlocked) {
+            const snap = _syncSnapshots.cashMesas;
+            rows.forEach(x => { if (!snap || !snap.has(x.id)) falhou.set(x.id, 'não confirmada'); });
+            recusa = falhou.size > 0;
+        }
+    } catch (error) {
+        console.warn('[SYNC] cash_mesas falhou:', error.message || error);
+        if (!error || !error.code) return;             // sem resposta do banco (rede): tudo fica na fila
+        recusa = true;
+        for (const row of rows) {
+            try {
+                const r1 = await _syncUpsertDiff([row], 'cash_mesas', 'cashMesas', { forcarFull: false });
+                if (r1 && r1.rlsBlocked) falhou.set(row.id, 'não confirmada');
+            } catch (e1) { falhou.set(row.id, (e1 && e1.message) || 'erro'); }
+        }
+    }
+    try { await _cashConfirmarMesas(rows.map(r => r.id).filter(id => !falhou.has(id))); }
+    catch (eS) {
+        console.warn('[SYNC] cash_sessoes da mesa falhou:', eS.message || eS);
+        if (eS && eS.mesaId) { falhou.set(eS.mesaId, eS.message); if (eS.code) recusa = true; }
+    }
+    ids.forEach(id => { if (!falhou.has(id)) _syncQueue.cashMesas.delete(id); });
+    // confirmação incompleta (movimento no meio do envio): volta para a fila
+    cashMesas.forEach(m => { if (m._naoConfirmada && ids.includes(m.id)) _syncQueue.cashMesas.add(m.id); });
+    _cashAvisoNaoSalva(recusa ? cashMesas.filter(m => falhou.has(m.id)) : []);
+    if (_syncQueue.cashMesas.size) {
+        clearTimeout(window._cashRetryT);
+        window._cashRetryT = setTimeout(() => { if (_syncQueue.cashMesas.size) _agendarSync(); }, falhou.size ? 20000 : 1500);
+    }
+}
+
 // Carrega todas as sessões de cash do clube e popula m.jogadores de cada mesa em cashMesas
 // Deve ser chamada DEPOIS de carregar cashMesas (do Supabase)
 async function _carregarSessoesCash(clubeId) {
@@ -12987,6 +13127,7 @@ async function _carregarSessoesCash(clubeId) {
             const idsBanco = new Set(doBanco.map(j => String(j.id)));
             const final = doBanco.map(j => {
                 const loc = locPorId.get(String(j.id));
+                if (loc && m._naoConfirmada) return loc;   // envio desta mesa ainda não terminou: vale o local
                 // Recompra estornada em outra máquina (lista do banco): sai também da cópia local,
                 // senão a cópia local parece "mais nova" e o estorno não aparece aqui.
                 if (loc && Array.isArray(j.recomprasEstornadas) && j.recomprasEstornadas.length && Array.isArray(loc.movimentos)) {
@@ -13003,7 +13144,7 @@ async function _carregarSessoesCash(clubeId) {
                 if (loc && loc.status === 'saiu' && j.status !== 'saiu' && (Number(loc.saiuEm) || 0) >= _rec) return loc;
                 return j;
             });
-            locais.forEach(j => { if (j && !idsBanco.has(String(j.id)) && (Number(j.entrouEm) || 0) >= _rec) final.push(j); });
+            locais.forEach(j => { if (j && !idsBanco.has(String(j.id)) && (m._naoConfirmada || (Number(j.entrouEm) || 0) >= _rec)) final.push(j); });
             m.jogadores = final;
         });
 
@@ -13388,18 +13529,8 @@ async function sincronizarEstado() {
 
         // === CASH MESAS
         if (_syncQueue.cashMesas.size && typeof cashMesas !== 'undefined') {
-            const ids = [..._syncQueue.cashMesas];
-            const rows = ids.map(id => cashMesas.find(m => m.id === id))
-                            .filter(Boolean)
-                            .map(_cashToDb);
-            if (rows.length) {
-                try {
-                    await _syncUpsertDiff(rows, 'cash_mesas', 'cashMesas', { forcarFull: _isFullSync });
-                    _syncQueue.cashMesas.clear();
-                } catch (error) {
-                    console.warn('[SYNC] cash_mesas falhou:', error.message || error);
-                }
-            }
+            try { await _syncCashMesas(_isFullSync); }
+            catch (error) { console.warn('[SYNC] cash_mesas falhou:', error.message || error); }
         }
 
         // === BAR GRUPOS
@@ -13828,7 +13959,7 @@ async function carregarEstadoDoSupabase() {
         if (typeof cashMesas !== 'undefined') {
             const { data: cmRows } = await sb.from('cash_mesas').select('*').eq('clube_id', clubeIdEsperado);
             if (cmRows) {
-                cashMesas = cmRows.map(_cashFromDb);
+                cashMesas = _cashJuntarNaoConfirmadas(cmRows.map(_cashFromDb), clubeIdEsperado);
                 // Carrega as sessões (jogadores na mesa) — preenche m.jogadores
                 await _carregarSessoesCash(clubeIdEsperado);
                 localStorage.setItem('ps_cash_mesas', JSON.stringify(cashMesas));
@@ -14172,12 +14303,14 @@ function _cashFromDb(r) {
     // Preservar jogadores e sessoes do cache local se existirem (não vão pro banco)
     let jogadoresExistentes = [];
     let sessoesExistentes = [];
+    let pendente = null;
     try {
         if (typeof cashMesas !== 'undefined' && Array.isArray(cashMesas)) {
             const existente = cashMesas.find(m => m.id === r.id);
             if (existente) {
                 jogadoresExistentes = existente.jogadores || [];
                 sessoesExistentes = existente.sessoes || [];
+                if (existente._naoConfirmada) pendente = { _naoConfirmada: true, _clubeId: existente._clubeId };
             }
         }
     } catch(e) {}
@@ -14208,6 +14341,7 @@ function _cashFromDb(r) {
         capileLancamentos: Array.isArray(r.capile_lancamentos) ? r.capile_lancamentos : [],
         jogadores: jogadoresExistentes,  // ← preservar
         sessoes: sessoesExistentes,        // ← preservar
+        ...(pendente || {}),
     };
 }
 
@@ -24126,6 +24260,7 @@ function _limparEstadoClube() {
     _guardarTransacoesNaoEnviadas();
     _guardarFilhasTorneioNaoEnviadas();
     _guardarComandasNaoEnviadas();
+    _guardarMesasCashNaoEnviadas();
     // Limpa cache local de TUDO que pertence a um clube específico
     const keysClube = [
         'ps_jogadores', 'ps_torneios', 'ps_bar_grupos', 'ps_bar_produtos',
@@ -41550,6 +41685,15 @@ function _cashLugaresLer(pre) {
     return (v >= 2 && v <= 30) ? v : null;
 }
 
+// Limite do buy-in da mesa. Quem quer "sem limite" usa o próprio teto.
+const _CASH_BUYIN_TETO = 1000000;
+function _cashErroBuyin(bmin, bmax) {
+    if (bmin < 0 || bmax < 0) return '⚠️ Buy-in não pode ser negativo';
+    if (bmin > _CASH_BUYIN_TETO || bmax > _CASH_BUYIN_TETO) return '⚠️ Buy-in máximo permitido: R$ 1.000.000. Para "sem limite", use 1000000';
+    if (bmin > bmax) return '⚠️ Buy-in mínimo maior que máximo';
+    return null;
+}
+
 function criarMesaCash() {
     // Delegate to the wrapped version that captures fichas
     const fichasInicio = getFichasContagem('cm');
@@ -41581,7 +41725,8 @@ function salvarEdicaoMesaCash() {
     const bmax = parseFloat(document.getElementById('em-bmax').value) || 0;
 
     if (!nome) return showToast('⚠️ Nome obrigatório');
-    if (bmin > bmax) return showToast('⚠️ Buy-in mínimo maior que máximo');
+    const erroBuyin = _cashErroBuyin(bmin, bmax);
+    if (erroBuyin) return showToast(erroBuyin);
     const lugares = _cashLugaresLer('em');
     if (!lugares) return showToast('⚠️ Lugares na mesa: entre 2 e 30');
     const sentados = (m.jogadores || []).filter(j => j.status === 'ativo').length;
@@ -49493,6 +49638,8 @@ function salvarConfigTorneios() {
 
 // --- CASH DEFAULTS ---
 function salvarConfigCash() {
+    const _erroBi = _cashErroBuyin(parseFloat(document.getElementById('cfg-cash-bmin').value) || 50, parseFloat(document.getElementById('cfg-cash-bmax').value) || 200);
+    if (_erroBi) return showToast(_erroBi);
     config.cash = {
         sb:    parseFloat(document.getElementById('cfg-cash-sb').value)   || 1,
         bb:    parseFloat(document.getElementById('cfg-cash-bb').value)   || 2,
@@ -54962,7 +55109,10 @@ function _criarMesaCashOrig_wrapped(fichasInicio) {
     const modo = document.querySelector('input[name="cm-modo"]:checked').value;
     const duracao = parseFloat(document.getElementById('cm-duracao').value) || 0;
 
-    if (bmin > bmax) return showToast('⚠️ Buy-in mínimo maior que máximo');
+    const erroBuyin = _cashErroBuyin(bmin, bmax);
+    if (erroBuyin) return showToast(erroBuyin);
+    if (rake < 0 || rake > 100) return showToast('⚠️ Rake deve ficar entre 0% e 100%');
+    if (modo === 'programado' && duracao > 999) return showToast('⚠️ Duração máxima: 999 horas');
     const maxJogadores = _cashLugaresLer('cm');
     if (!maxJogadores) return showToast('⚠️ Lugares na mesa: entre 2 e 30');
 
@@ -54993,6 +55143,8 @@ function _criarMesaCashOrig_wrapped(fichasInicio) {
         fichasDiferenca: null,
         contagemFinal: null,
         operador: (currentUser && currentUser.nome) || null,
+        _naoConfirmada: true,                   // sai quando o banco confirmar (ver _syncCashMesas)
+        _clubeId: (typeof sbClube !== 'undefined' && sbClube) ? sbClube.id : null,
     });
 
     // Reset contagem
