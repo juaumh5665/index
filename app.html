@@ -12906,7 +12906,10 @@ function _cashSessaoToDb(j, mesaId) {
     };
 }
 
-function _cashSessaoFromDb(r) {
+function _cashSessaoFromDb(r, rakePct) {
+    // Rake do buy-in = total gravado da sessão − rake das recompras (limitado ao percentual da mesa)
+    const _rkRec = (Array.isArray(r.recompras) ? r.recompras : []).reduce((s, x) => s + (Number(x.rakeCobrado) || 0), 0);
+    const _rkBuyin = Number(rakePct) > 0 ? money(Math.max(0, Math.min((Number(r.rake_pago) || 0) - _rkRec, (Number(r.buyin) || 0) * Number(rakePct) / 100))) : 0;
     // Reconstroi movimentos: buyin (1) + recompras (N) + saída (1 se houver)
     const movimentos = [];
     if (r.buyin > 0) {
@@ -12914,7 +12917,7 @@ function _cashSessaoFromDb(r) {
             tipo: 'buyin',
             valor: Number(r.buyin) || 0,
             fichas: r.entrada_fichas || null,   // ✨ fichas do buy-in inicial
-            rakeCobrado: 0,
+            rakeCobrado: _rkBuyin,
             ts: r.entrou_ts ? new Date(r.entrou_ts).getTime() : Date.now(),
             editadoEm: r.buyin_editado_em ? Number(r.buyin_editado_em) : undefined,
         });
@@ -13128,6 +13131,31 @@ function _cashAvisoNaoSalva(mesas) {
         + '<button type="button" onclick="_agendarSync()" style="background:#ef4444;border:0;color:#fff;font-weight:800;padding:.6rem 1rem;border-radius:.5rem;cursor:pointer;font-family:inherit;">Tentar agora</button>';
 }
 
+// A trava do banco (_cash_mesa_merge_guard) une rake/capilé e não reabre mesa encerrada.
+// Aqui este aparelho passa a mostrar o que o banco devolveu.
+function _cashAplicarRetorno(linhas) {
+    let mudou = false;
+    (Array.isArray(linhas) ? linhas : []).forEach(r => {
+        const m = r && cashMesas.find(x => x.id === r.id);
+        if (!m) return;
+        [['rakeLancamentos', r.rake_lancamentos], ['capileLancamentos', r.capile_lancamentos]].forEach(([k, lista]) => {
+            if (!Array.isArray(lista)) return;
+            const tem = new Set((m[k] || []).map(l => l.id));
+            const faltam = lista.filter(l => l && l.id && !tem.has(l.id));
+            if (faltam.length) { m[k] = (m[k] || []).concat(faltam).sort((a, b) => (a.ts || 0) - (b.ts || 0)); mudou = true; }
+        });
+        if (r.status === 'encerrada' && m.status !== 'encerrada') {
+            m.status = 'encerrada';
+            m.fechadoEm = m.fechamentoTs = r.fechamento_ts ? new Date(r.fechamento_ts).getTime() : Date.now();
+            mudou = true;
+            showToast('ℹ️ A mesa "' + (m.nome || '') + '" já foi encerrada em outro aparelho');
+        }
+    });
+    if (mudou) {
+        try { localStorage.setItem('ps_cash_mesas', JSON.stringify(cashMesas)); renderCashMesas(); } catch (_) {}
+    }
+}
+
 // Envio das mesas de cash. Se uma mesa for recusada, as outras continuam sendo salvas.
 async function _syncCashMesas(isFull) {
     const ids = [..._syncQueue.cashMesas];
@@ -13137,6 +13165,7 @@ async function _syncCashMesas(isFull) {
     let recusa = false;
     try {
         const r = await _syncUpsertDiff(rows, 'cash_mesas', 'cashMesas', { forcarFull: isFull });
+        if (r) _cashAplicarRetorno(r.data);
         if (r && r.rlsBlocked) {
             const snap = _syncSnapshots.cashMesas;
             rows.forEach(x => { if (!snap || !snap.has(x.id)) falhou.set(x.id, 'não confirmada'); });
@@ -13149,6 +13178,7 @@ async function _syncCashMesas(isFull) {
         for (const row of rows) {
             try {
                 const r1 = await _syncUpsertDiff([row], 'cash_mesas', 'cashMesas', { forcarFull: false });
+                if (r1) _cashAplicarRetorno(r1.data);
                 if (r1 && r1.rlsBlocked) falhou.set(row.id, 'não confirmada');
             } catch (e1) { falhou.set(row.id, (e1 && e1.message) || 'erro'); }
         }
@@ -13182,9 +13212,10 @@ async function _carregarSessoesCash(clubeId) {
 
         // Agrupa sessões por mesa_id
         const porMesa = new Map();
+        const _rkMesa = new Map(cashMesas.map(m => [m.id, Number(m.rakePct || m.rake) || 0]));
         rows.forEach(r => {
             const arr = porMesa.get(r.mesa_id) || [];
-            arr.push(_cashSessaoFromDb(r));
+            arr.push(_cashSessaoFromDb(r, _rkMesa.get(r.mesa_id)));
             porMesa.set(r.mesa_id, arr);
         });
 
@@ -13201,7 +13232,7 @@ async function _carregarSessoesCash(clubeId) {
             const final = doBanco.map(j => {
                 const loc = locPorId.get(String(j.id));
                 if (loc && m._naoConfirmada) return loc;   // envio desta mesa ainda não terminou: vale o local
-                if (_cashSessPend[j.id]) return loc || _cashSessaoFromDb(_cashSessPend[j.id].row);   // movimento na fila
+                if (_cashSessPend[j.id]) return loc || _cashSessaoFromDb(_cashSessPend[j.id].row, _rkMesa.get(m.id));   // movimento na fila
                 // Recompra estornada em outra máquina (lista do banco): sai também da cópia local,
                 // senão a cópia local parece "mais nova" e o estorno não aparece aqui.
                 if (loc && Array.isArray(j.recomprasEstornadas) && j.recomprasEstornadas.length && Array.isArray(loc.movimentos)) {
@@ -13221,7 +13252,7 @@ async function _carregarSessoesCash(clubeId) {
             locais.forEach(j => { if (j && !idsBanco.has(String(j.id)) && (m._naoConfirmada || _cashSessPend[j.id] || (Number(j.entrouEm) || 0) >= _rec)) final.push(j); });
             // na fila e sem cópia local (ex.: depois de sair e entrar de novo)
             Object.values(_cashSessPend).forEach(x => {
-                if (x.row.mesa_id === m.id && !final.some(j => String(j.id) === String(x.row.id))) final.push(_cashSessaoFromDb(x.row));
+                if (x.row.mesa_id === m.id && !final.some(j => String(j.id) === String(x.row.id))) final.push(_cashSessaoFromDb(x.row, _rkMesa.get(m.id)));
             });
             m.jogadores = final;
         });
@@ -13867,6 +13898,16 @@ async function sincronizarEstado() {
                 if (rowsTx.length) {
                     const { error: eTx } = await sb.from('transacoes').upsert(rowsTx);
                     if (!eTx) { if (_txNoBanco) rowsTx.forEach(r => _txNoBanco.add(String(r.id))); idsTx.forEach(id => _syncQueue.transacoes.delete(id)); }
+                    else if (eTx.code && rowsTx.length > 1) {
+                        // O banco recusou o lote por causa de algum lançamento: envia um a um,
+                        // para o que está com problema não segurar os demais (ele continua na fila).
+                        for (const r of rowsTx) {
+                            const { error: e1 } = await sb.from('transacoes').upsert([r]);
+                            if (e1) { console.warn('[SYNC] lançamento recusado, fica na fila:', r.id, e1.message); if (!e1.code) break; continue; }
+                            if (_txNoBanco) _txNoBanco.add(String(r.id));
+                            [...(_syncQueue.transacoes)].forEach(id => { if (String(id) === String(r.id)) _syncQueue.transacoes.delete(id); });
+                        }
+                    }
                 }
             }
         } catch (eTx2) { console.warn('[SYNC] transações (isolado):', eTx2); }
@@ -14411,7 +14452,10 @@ function _cashFromDb(r) {
         contagemInicial: r.contagem_inicial,
         contagemFinal: r.contagem_final,
         fichasInicio: r.fichas_iniciais || r.contagem_inicial || {},   // alias antigo
-        fichasFinal: r.contagem_final || null,
+        fichasFinal: (r.contagem_final && r.contagem_final.fichas) || r.contagem_final || null,
+        ...(r.contagem_final && typeof r.contagem_final.diferenca === 'number' ? {
+            fichasFinalValor: r.contagem_final.valor, fichasEsperado: r.contagem_final.esperado, fichasDiferenca: r.contagem_final.diferenca,
+        } : {}),
         status: r.status,
         aberturaTs: aberturaMs,   abertoEm: aberturaMs,
         fechamentoTs: fechamentoMs, fechadoEm: fechamentoMs,
@@ -41773,6 +41817,15 @@ function _cashErroBuyin(bmin, bmax) {
     return null;
 }
 
+// O caixa ignora lançamento idêntico repetido em 2s (clique duplo). A mesa precisa ignorar junto,
+// senão a compra/estorno entra na mesa e não entra no extrato.
+function _cashRepetido(jogadorId, tipo, valor) {
+    const ts = _txDedupMap.get(`${jogadorId}|${tipo}|${valor}`);
+    if (!ts || Date.now() - ts >= TX_DEDUP_WINDOW) return false;
+    showToast('⚠️ Lançamento igual acabou de ser feito — espere 2 segundos para repetir');
+    return true;
+}
+
 function criarMesaCash() {
     // Delegate to the wrapped version that captures fichas
     const fichasInicio = getFichasContagem('cm');
@@ -42114,6 +42167,36 @@ function renderJogadoresCashMesa(m) {
     return html;
 }
 
+// Fim da mesa para calcular DURAÇÃO. Mesa antiga encerrada sem hora de fechamento usa o último movimento.
+function _cashFimMesa(m) {
+    const fim = m.fechadoEm || m.fechamentoTs;
+    if (fim) return fim;
+    if (m.status !== 'encerrada') return Date.now();
+    let ult = 0;
+    (m.jogadores || []).forEach(j => {
+        ult = Math.max(ult, Number(j.entrouEm) || 0, ...(j.movimentos || []).filter(x => x.tipo !== 'saida' || j.saiuEm).map(x => Number(x.ts) || 0));
+    });
+    return ult || m.abertoEm || m.aberturaTs || Date.now();
+}
+// Rake lançado pelos dealers (sem estornados) — só informação, não entra em faturamento.
+function _cashRakeDealers(m) {
+    return (Array.isArray(m && m.rakeLancamentos) ? m.rakeLancamentos : []).filter(l => l && !l.estornado).reduce((s, l) => s + (Number(l.valor) || 0), 0);
+}
+function _cashRakeDealersMostrar(idValor, total) {
+    const v = document.getElementById(idValor);
+    if (!v) return;
+    let el = document.getElementById(idValor + '-dealers');
+    if (!(total > 0)) { if (el) el.remove(); return; }
+    if (!el) {
+        el = document.createElement('div');
+        el.id = idValor + '-dealers';
+        el.style.cssText = 'font-size:.72rem;color:#a1a1aa;margin-top:.25rem;';
+        v.insertAdjacentElement('afterend', el);
+    }
+    el.innerHTML = 'Rake cash (dealers): <strong style="color:var(--gold);font-family:var(--font-mono);">' + formatMoney(total) + '</strong>';
+    el.title = 'Rake lançado pelos dealers nas mesas de cash. Informativo: não está somado no faturamento.';
+}
+
 function getCashRake(m) {
     return m.jogadores.reduce((s, j) => {
         return s + j.movimentos.reduce((ss, mv) => ss + (mv.rakeCobrado || 0), 0);
@@ -42178,6 +42261,9 @@ async function confirmAddCashJogador() {
             return;
         }
     }
+
+    if (m.jogadores.some(x => x.jogadorId === jid && x.status === 'ativo')) return showToast('⚠️ Esse jogador já está na mesa');
+    if (_cashRepetido(jid, 'cash_in', -valor)) return;
 
     const rakeCobrado = money(valor * (m.rake / 100));
     const sessaoId = _genUuid();   // ID estável da sessão (pra UPDATE depois)
@@ -42287,8 +42373,11 @@ function abrirRecompra(mesaId, jogadorId) {
 function confirmRecompra() {
     const m = cashMesas.find(x => x.id === activeCashContext.mesaId);
     const j = m.jogadores.find(jj => jj.jogadorId === activeCashContext.jogadorId && jj.status === 'ativo');
+    if (!j) return;
     const valor = parseFloat(document.getElementById('rec-valor').value) || 0;
     if (valor <= 0) return showToast('⚠️ Valor inválido');
+    if (valor > _CASH_BUYIN_TETO) return showToast('⚠️ Valor máximo por recompra: R$ 1.000.000');
+    if (_cashRepetido(j.jogadorId, 'cash_rec', -valor)) return;
 
     // Valida contagem de fichas (obrigatória quando "Contar fichas" está ligado)
     const _contarRec = _cashContagemLigada('rec');
@@ -42941,8 +43030,11 @@ function calcResultadoPreview() {
 function confirmRetirar() {
     const m = cashMesas.find(x => x.id === activeCashContext.mesaId);
     const j = m.jogadores.find(jj => jj.jogadorId === activeCashContext.jogadorId && jj.status === 'ativo');
+    if (!j) return;
     const valor = parseFloat(document.getElementById('ret-valor').value) || 0;
     if (valor < 0) return showToast('⚠️ Valor inválido');
+    if (valor > 10 * _CASH_BUYIN_TETO) return showToast('⚠️ Valor de saída alto demais — confira');
+    if (valor > 0 && _cashRepetido(j.jogadorId, 'cash_out', valor)) return;
 
     j.status  = 'saiu';
     j.saiuEm  = Date.now();
@@ -43076,6 +43168,7 @@ function editarMovimentoCash(mesaId, jogadorId, movIdx) {
         (novoValorStr) => {
             const novoValor = parseFloat(novoValorStr);
             if (isNaN(novoValor) || novoValor <= 0) return showToast('⚠️ Valor inválido');
+            if (novoValor > _CASH_BUYIN_TETO) return showToast('⚠️ Valor máximo: R$ 1.000.000');
             if (novoValor === mv.valor) return;
 
             const operador = (currentUser && currentUser.nome) || 'Desconhecido';
@@ -43197,6 +43290,8 @@ function estornarMovimentoCash(mesaId, jogadorId, movIdx) {
         () => {
             const operador = (currentUser && currentUser.nome) || 'Desconhecido';
             const valorEstornado = mv.valor;
+            if (!j.movimentos.includes(mv)) return;                                   // já estornado
+            if (_cashRepetido(jogadorId, 'cash_estorno', valorEstornado)) return;
 
             // 1) Remover o movimento do array original
             const realIdx = j.movimentos.indexOf(mv);
@@ -43329,7 +43424,7 @@ function renderCashHistorico() {
                 ${_porDealer.length ? `<div style="display:flex;flex-wrap:wrap;gap:.35rem;align-items:center;"><span style="font-size:.6rem;color:var(--gold);font-weight:700;text-transform:uppercase;letter-spacing:.08em;margin-right:.25rem;"><i class="fa-solid fa-coins"></i> Rake por dealer</span>${_porDealer.map(g => _chip(g, 'var(--gold)')).join('')}</div>` : ''}
                 ${_porCapile.length ? `<div style="display:flex;flex-wrap:wrap;gap:.35rem;align-items:center;"><span style="font-size:.6rem;color:#a78bfa;font-weight:700;text-transform:uppercase;letter-spacing:.08em;margin-right:.25rem;"><i class="fa-solid fa-hand-holding-dollar"></i> Capilés</span>${_porCapile.map(g => _chip(g, '#a78bfa')).join('')}</div>` : ''}
             </div>` : '';
-        const dur    = formatDuration((m.fechadoEm||Date.now()) - m.abertoEm);
+        const dur    = formatDuration(_cashFimMesa(m) - m.abertoEm);
         // Bateria de caixa
         const hasBat = typeof m.fichasDiferenca === 'number';
         let batTag = '';
@@ -47606,7 +47701,8 @@ async function _pdCarregarDadosFrescos(forcar) {
         if (cmRows.length) {
             const sess = await paginas(() => sb.from('cash_sessoes').select('*').eq('clube_id', cid).in('mesa_id', cmRows.map(r => r.id)));
             const porMesa = new Map();
-            sess.forEach(s => { const a = porMesa.get(s.mesa_id) || []; a.push(_cashSessaoFromDb(s)); porMesa.set(s.mesa_id, a); });
+            const rkPct = new Map(cmRows.map(r => [r.id, Number(r.rake_pct) || 0]));
+            sess.forEach(s => { const a = porMesa.get(s.mesa_id) || []; a.push(_cashSessaoFromDb(s, rkPct.get(s.mesa_id))); porMesa.set(s.mesa_id, a); });
             cashF = cmRows.map(r => { const m = _cashFromDb(r); m.jogadores = porMesa.get(r.id) || []; return m; });
         }
 
@@ -48257,7 +48353,7 @@ function renderCashRelatorio() {
     // Tempo médio mesa
     let totalMs = 0;
     encerradasNoPeriodo.forEach(m => {
-        const dur = (m.fechadoEm || m.fechamentoTs || Date.now()) - (m.abertoEm || m.aberturaTs || Date.now());
+        const dur = _cashFimMesa(m) - (m.abertoEm || m.aberturaTs || Date.now());
         if (dur > 0) totalMs += dur;
     });
     const tempoMedioMs = encerradasNoPeriodo.length > 0 ? totalMs / encerradasNoPeriodo.length : 0;
@@ -55324,6 +55420,10 @@ function confirmarEncerrarMesa() {
     m.fichasFinalValor = totalFinal;
     m.fichasEsperado = esperado;
     m.fichasDiferenca = diff;
+    // Guarda a conferência no banco só quando houve contagem (ou o caixa bateu sem fichas)
+    if (Object.values(m.fichasFinal).some(q => Number(q) > 0) || Math.abs(diff) < 0.01) {
+        m.contagemFinal = { fichas: m.fichasFinal, valor: totalFinal, esperado: money(esperado), diferenca: money(diff) };
+    }
 
     _fichasContagemState.enc = {};
     saveData();
@@ -55500,6 +55600,7 @@ function renderRelGeral() {
     document.getElementById('rg-fat').innerText = formatMoney(rakeT + rakeC + vendasBar);
     document.getElementById('rg-rake-t').innerText = formatMoney(rakeT);
     document.getElementById('rg-rake-c').innerText = formatMoney(rakeC);
+    _cashRakeDealersMostrar('rg-rake-c', cashPeriodo.reduce((s, m) => s + _cashRakeDealers(m), 0));
     document.getElementById('rg-bar').innerText = formatMoney(vendasBar);
     document.getElementById('rg-qtd-t').innerText = torneiosPeriodo.length;
     document.getElementById('rg-qtd-c').innerText = cashPeriodo.filter(m=>m.status==='encerrada').length;
@@ -55664,13 +55765,14 @@ function renderRelCash() {
     const volume = cashPeriodo.reduce((s,m) => s + m.jogadores.reduce((ss,j) => ss + j.totalInvestido, 0), 0);
     const rake = cashPeriodo.reduce((s,m) => s + getCashRake(m), 0);
     const horasTotais = cashPeriodo.reduce((s,m) => {
-        const fim = m.fechadoEm || Date.now();
+        const fim = _cashFimMesa(m);
         return s + (fim - m.abertoEm) / 3600000;
     }, 0);
 
     document.getElementById('rc-qtd').innerText = cashPeriodo.length;
     document.getElementById('rc-volume').innerText = formatMoney(volume);
     document.getElementById('rc-rake').innerText = formatMoney(rake);
+    _cashRakeDealersMostrar('rc-rake', cashPeriodo.reduce((s, m) => s + _cashRakeDealers(m), 0));
     document.getElementById('rc-horas').innerText = horasTotais.toFixed(1) + 'h';
 
     const lista = document.getElementById('rc-lista');
@@ -55681,7 +55783,7 @@ function renderRelCash() {
     lista.innerHTML = [...cashPeriodo].reverse().map(m => {
         const vol = m.jogadores.reduce((s,j) => s + j.totalInvestido, 0);
         const mrake = getCashRake(m);
-        const dur = formatDuration((m.fechadoEm || Date.now()) - m.abertoEm);
+        const dur = formatDuration(_cashFimMesa(m) - m.abertoEm);
         let batTag = '';
         if (typeof m.fichasDiferenca === 'number') {
             if (Math.abs(m.fichasDiferenca) < 0.01) batTag = '<span class="tag tag-running" style="font-size:.6rem;">✓</span>';
@@ -55697,7 +55799,7 @@ function renderRelCash() {
             <span style="font-family:var(--font-mono);color:#71717a;">${m.jogadores.length} jog.</span>
             <span style="font-family:var(--font-mono);color:#71717a;">${dur}</span>
             <span style="font-family:var(--font-mono);color:#22c55e;">${formatMoney(vol)}</span>
-            <span style="font-family:var(--font-mono);color:var(--gold);font-weight:700;">${formatMoney(mrake)}</span>
+            <span style="font-family:var(--font-mono);color:var(--gold);font-weight:700;text-align:right;">${formatMoney(mrake)}${_cashRakeDealers(m) > 0 ? `<br><span style="font-size:.65rem;color:#a1a1aa;font-weight:600;">dealers ${formatMoney(_cashRakeDealers(m))}</span>` : ''}</span>
             <span class="tag ${m.status==='ativa'?'tag-running':'tag-finished'}" style="font-size:.6rem;">${m.status}</span>
         </div>`;
     }).join('');
@@ -56270,7 +56372,7 @@ function exportRelTorneios() {
 
 function exportRelCash() {
     const { cashPeriodo } = getDadosPeriodo();
-    const rows = [['Abertura','Fechamento','Nome','Jogadores','Volume R$','Rake R$','Diferença R$','Status']];
+    const rows = [['Abertura','Fechamento','Nome','Jogadores','Volume R$','Rake R$','Diferença R$','Status','Rake dealers R$']];
     cashPeriodo.forEach(m => {
         rows.push([
             new Date(m.abertoEm).toLocaleString('pt-BR'),
@@ -56281,6 +56383,7 @@ function exportRelCash() {
             getCashRake(m).toFixed(2),
             typeof m.fichasDiferenca === 'number' ? m.fichasDiferenca.toFixed(2) : '-',
             m.status,
+            _cashRakeDealers(m).toFixed(2),
         ]);
     });
     downloadCSV('cash_game', rows);
@@ -58982,6 +59085,7 @@ function renderDashboard() {
         }
     }
 
+    try { _cashRakeDealersMostrar('dash-rake-dia', cashMesas.filter(m => (m.fechadoEm || m.abertoEm) >= hojeInicio).reduce((s, m) => s + _cashRakeDealers(m), 0)); } catch (_) {}
     const rakeDiaEl = document.getElementById('dash-rake-dia');
     if (rakeDiaEl) rakeDiaEl.innerText = formatMoney(rakeTornHoje + rakeCashHoje);
 
