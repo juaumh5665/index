@@ -44341,19 +44341,43 @@ function convRemoverFlyer() {
     _convAtualizarFlyerUI();
 }
 
+// Flyer pesado é reduzido antes de subir (até 1600px, o tamanho que o WhatsApp mostra).
+// Se algo falhar ou não ficar menor, vai o arquivo original.
+async function _convReduzirFlyer(file) {
+    try {
+        if (!file || file.size <= 400 * 1024 || !/^image\/(jpe?g|png|webp)$/i.test(file.type || '')) return file;
+        const url = URL.createObjectURL(file);
+        try {
+            const img = await new Promise((ok, erro) => { const i = new Image(); i.onload = () => ok(i); i.onerror = erro; i.src = url; });
+            const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+            const c = document.createElement('canvas');
+            c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+            const g = c.getContext('2d');
+            g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+            g.imageSmoothingQuality = 'high';
+            g.drawImage(img, 0, 0, c.width, c.height);
+            const b = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.86));
+            if (!b || b.size >= file.size) return file;
+            console.log('[Convites] flyer reduzido: ' + Math.round(file.size / 1024) + ' KB → ' + Math.round(b.size / 1024) + ' KB');
+            return new File([b], 'flyer.jpg', { type: 'image/jpeg' });
+        } finally { URL.revokeObjectURL(url); }
+    } catch (e) { console.warn('[Convites] reduzir flyer:', e); return file; }
+}
+
 async function _convUploadFlyerSupabase() {
     if (!_convCampanha.flyerFile) return _convCampanha.flyerUrl || null;
     try {
-        const ext = (_convCampanha.flyerNome || 'flyer.jpg').split('.').pop().toLowerCase();
+        const _arq = await _convReduzirFlyer(_convCampanha.flyerFile);
+        const ext = _arq !== _convCampanha.flyerFile ? 'jpg' : (_convCampanha.flyerNome || 'flyer.jpg').split('.').pop().toLowerCase();
         const safeExt = ['jpg','jpeg','png','webp','gif'].includes(ext) ? ext : 'jpg';
         const tornDir = _convCampanha.torneioId || 'avulsos';
         const uniqId = Math.random().toString(36).substring(2, 10) + Date.now();
         const path = `${sbClube.id}/${tornDir}/${uniqId}.${safeExt}`;
 
-        const { error } = await sb.storage.from('convite-flyers').upload(path, _convCampanha.flyerFile, {
+        const { error } = await sb.storage.from('convite-flyers').upload(path, _arq, {
             cacheControl: '3600',
             upsert: false,
-            contentType: _convCampanha.flyerFile.type || 'image/jpeg'
+            contentType: _arq.type || 'image/jpeg'
         });
         if (error) throw error;
 
@@ -45121,6 +45145,7 @@ async function _convEnviarUm(idx) {
             } else {
                 p.erroApi = e.message;
             }
+            p.duvida = /Sem confirmação/.test(String(p.erroApi || ''));   // pode ter chegado: a sequência não repete
         }
     } else {
         // ENVIO MANUAL (wa.me — abre aba)
@@ -45467,7 +45492,7 @@ async function convCampEncerrar() {
 
 // Quem já recebeu desde o início da campanha (ou já foi marcado sem WhatsApp) não recebe de novo
 async function _convCampProcessados(camp) {
-    const ok = new Map(), semWa = new Set();
+    const ok = new Map(), semWa = new Set(), duvida = new Set();
     const ids = camp.jogador_ids || [];
     for (let i = 0; i < ids.length; i += 150) {
         const { data, error } = await sb.from('convite_envios').select('jogador_id,status,ts,obs')
@@ -45475,10 +45500,11 @@ async function _convCampProcessados(camp) {
         if (error) throw error;
         (data || []).forEach(r => {
             if (r.status === 'enviado') ok.set(r.jogador_id, new Date(r.ts).getTime());
+            else if (/Sem confirmação/.test(r.obs || '')) duvida.add(r.jogador_id);
             else if (r.status === 'numero_invalido' || _convEhSemWhatsapp(r.obs || '')) semWa.add(r.jogador_id);
         });
     }
-    return { ok, semWa };
+    return { ok, semWa, duvida };
 }
 
 async function convCampRetomar() {
@@ -45507,7 +45533,8 @@ async function convCampRetomar() {
         const val = _normalizarWhatsappE164(j.whatsapp);
         const ts = proc.ok.get(j.id);
         return { jogador: j, valido: val.valido, numero: val.numero || null, motivoBloqueio: val.valido ? null : val.motivo,
-                 enviado: !!ts, ts: ts || null, semWhatsapp: proc.semWa.has(j.id) };
+                 enviado: !!ts, ts: ts || null, semWhatsapp: proc.semWa.has(j.id),
+                 duvida: !ts && proc.duvida.has(j.id), erroApi: !ts && proc.duvida.has(j.id) ? 'Sem confirmação do servidor — confira no WhatsApp antes de reenviar' : null };
     });
     document.getElementById('conv-camp-lista-wrap').style.display = '';
     _convCampRenderBanner();
@@ -45567,9 +45594,101 @@ function _convSincronizarVariacoesDaTela() {
     return true;
 }
 
+// Ainda falta receber nesta campanha
+function _convFalta(p) { return !!p && p.valido && !p.enviado && !p.semWhatsapp && !p.duvida; }
+
+// Dois cadastros com o mesmo número: só o primeiro recebe
+function _convTirarNumerosRepetidos() {
+    const vistos = new Set();
+    let n = 0;
+    const chave = (p) => { const d = String(p.numero || ''); return d.startsWith('55') ? d.slice(2, 4) + d.slice(-8) : d; };
+    const lista = _convCampanha.listaJogadores.filter(p => p.valido && p.numero);
+    lista.filter(p => p.enviado || p.duvida).forEach(p => vistos.add(chave(p)));
+    lista.filter(_convFalta).forEach(p => {
+        const k = chave(p);
+        if (vistos.has(k)) { p.valido = false; p.motivoBloqueio = 'Número repetido em outro cadastro'; n++; }
+        else vistos.add(k);
+    });
+    if (n) convRenderListaCampanha();
+    return n;
+}
+
+function _convTempoTxt(min) {
+    const h = Math.floor(min / 60), m = Math.round(min % 60);
+    return h ? h + 'h' + (m ? String(m).padStart(2, '0') : '') : m + ' min';
+}
+
+function _convEhDesconexao(msg) { return !!msg && /WhatsApp desconectado/.test(msg); }
+
+// Aviso grande enquanto a campanha espera o WhatsApp voltar
+function _convAvisoQueda(estado) {
+    let el = document.getElementById('conv-aviso-queda');
+    if (!estado) { if (el) el.remove(); return; }
+    if (!el) {
+        el = document.createElement('div');
+        el.id = 'conv-aviso-queda';
+        el.style.cssText = 'position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:9990;width:min(640px,calc(100vw - 24px));box-sizing:border-box;background:#451a03;border:2px solid #f59e0b;border-radius:.75rem;padding:1rem 1.15rem;color:#fff;font-family:Manrope,sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.6);display:flex;gap:1rem;align-items:center;flex-wrap:wrap;';
+        document.body.appendChild(el);
+        try { // toque curto para quem está em outra tela
+            const ac = new (window.AudioContext || window.webkitAudioContext)();
+            [0, .3, .6].forEach(t => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 880; g.gain.value = .15; o.connect(g); g.connect(ac.destination); o.start(ac.currentTime + t); o.stop(ac.currentTime + t + .18); });
+        } catch (_) {}
+    }
+    if (el.dataset.estado === estado) return;
+    el.dataset.estado = estado;
+    const T = {
+        voltando: ['📡 WhatsApp caiu — tentando voltar', 'A campanha está esperando e continua sozinha quando a conexão voltar. Não precisa fazer nada.', ''],
+        qr: ['⚠️ O WhatsApp encerrou a conexão', 'É preciso ler o QR Code de novo. Quem já recebeu não recebe outra vez. Se acontecer mais de uma vez no dia, pare e continue só amanhã, para proteger o número.', '<button type="button" onclick="_convReconectarQr()" style="background:#f59e0b;border:0;color:#1a1a1e;font-weight:800;padding:.65rem 1rem;border-radius:.5rem;cursor:pointer;font-family:inherit;">📱 Reconectar</button>'],
+        pronto: ['✅ WhatsApp conectado', 'Pode continuar a campanha de onde parou.', '<button type="button" onclick="_convCampanha._continuar=true" style="background:#22c55e;border:0;color:#052e16;font-weight:800;padding:.65rem 1rem;border-radius:.5rem;cursor:pointer;font-family:inherit;">▶ Continuar envio</button>'],
+    }[estado];
+    el.innerHTML = '<div style="flex:1;min-width:240px;"><div style="font-weight:800;font-size:1rem;">' + T[0] + '</div><div style="font-size:.8rem;color:#fde68a;margin-top:.25rem;line-height:1.45;">' + T[1] + '</div></div>'
+        + '<div style="display:flex;gap:.5rem;flex-wrap:wrap;">' + T[2] + '<button type="button" onclick="convPausarEnvio()" style="background:transparent;border:1px solid rgba(255,255,255,.3);color:#fff;font-weight:700;padding:.65rem .9rem;border-radius:.5rem;cursor:pointer;font-family:inherit;">Pausar</button></div>';
+}
+function _convReconectarQr() {
+    try { const pg = document.getElementById('page-convites'); if (pg && pg.style.display === 'none') showPage('convites'); } catch (_) {}
+    convWaConectar();
+}
+
+// WhatsApp caiu no meio da campanha. Queda curta: o servidor reconecta sozinho e o envio segue.
+// Sessão encerrada: pede o QR Code e só continua quando a pessoa mandar.
+// Retorna true (pode seguir) ou false (pausou / passou do tempo).
+async function _convEsperarReconexao(progressTextoEl) {
+    const inicio = Date.now(), LIMITE = 30 * 60 * 1000;
+    let precisaQr = false, voltas = 0;
+    _convCampanha._continuar = false;
+    _convAvisoQueda('voltando');
+    try {
+        while (_convCampanha.enviando && Date.now() - inicio < LIMITE) {
+            await _convDormir(voltas++ < 6 ? 4000 : 6000);
+            if (!_convCampanha.enviando) return false;
+            const st = await _waProvider.checkStatus();
+            if (st.connected) {
+                conviteConfig.wa_connected = true;
+                try { convWaUpdateStatusBadge(true); } catch (_) {}
+                if (!precisaQr || _convCampanha._continuar) { await _convDormir(4000); return _convCampanha.enviando; }
+                _convAvisoQueda('pronto');
+            } else {
+                _convCampanha._continuar = false;
+                const s = (st.raw && st.raw.status) || '';
+                if (['DISCONNECTED', 'NOT_STARTED', 'CLOSED', 'QRCODE', 'ERROR'].includes(s)) precisaQr = true;
+                _convAvisoQueda(precisaQr ? 'qr' : 'voltando');
+            }
+            if (progressTextoEl) progressTextoEl.textContent = precisaQr ? '⚠️ WhatsApp desconectado — reconecte para continuar' : '📡 Conexão caiu, esperando voltar…';
+        }
+        return false;
+    } finally { _convAvisoQueda(null); }
+}
+
 async function convIniciarEnvioSequencial() {
+    if (_convCampanha.enviando || _convCampanha._iniciando) return;
+    _convCampanha._iniciando = true;
+    try { await _convIniciarEnvioSequencial(); }
+    finally { _convCampanha._iniciando = false; }
+}
+async function _convIniciarEnvioSequencial() {
     if (_convCampanha.enviando) return;
-    const validos = _convCampanha.listaJogadores.filter(p => p.valido && !p.enviado && !p.semWhatsapp);
+    const repetidos = _convTirarNumerosRepetidos();
+    const validos = _convCampanha.listaJogadores.filter(_convFalta);
     if (validos.length === 0) { showToast('⚠️ Ninguém pra enviar'); if (_convCampanha.campanhaId) _convCampLimpar(); return; }
     try { _convSincronizarVariacoesDaTela(); } catch (e) { console.warn('[Convites] variações da tela:', e); }
 
@@ -45590,6 +45709,18 @@ async function convIniciarEnvioSequencial() {
             if (!_convCampanha.campanhaId) { await _convCampSalvar({ motivo_pausa: 'limite do dia' }); _convCampanha.campanhaId = conviteConfig.campanha_ativa && conviteConfig.campanha_ativa.id; }
             return;
         }
+        // Confere a conexão de verdade antes de começar (o "conectado" salvo pode estar velho)
+        if (!_waProvider.isTeste()) {
+            showToast('🔍 Conferindo a conexão do WhatsApp…');
+            const st = await _waProvider.checkStatus();
+            conviteConfig.wa_connected = !!st.connected;
+            try { convWaUpdateStatusBadge(!!st.connected); } catch (_) {}
+            if (!st.connected && !st.error) {
+                if (confirm('O WhatsApp do clube está desconectado.\n\nQuer ler o QR Code agora? Depois é só iniciar o envio de novo.')) _convReconectarQr();
+                return;
+            }
+            if (!st.connected && !confirm('Não consegui confirmar a conexão do WhatsApp (o servidor não respondeu).\n\nTentar enviar mesmo assim?')) return;
+        }
         const aEnviar = Math.min(validos.length, restante);
         const r = _convRitmo();
         const tpl = conviteTemplates.find(t => t.id === _convCampanha.templateId);
@@ -45598,7 +45729,11 @@ async function convIniciarEnvioSequencial() {
             : `• Ritmo ${r.nome.replace(/^\S+\s/, '')}: ${r.dMin}s a ${r.dMax}s entre mensagens, pausa de ${Math.round(r.pMin/60)}–${Math.round(r.pMax/60)} min a cada ${r.pCadaMin}–${r.pCadaMax}`;
         const sobra = validos.length - aEnviar;
         const outra = conviteConfig.campanha_ativa && conviteConfig.campanha_ativa.id !== _convCampanha.campanhaId;
-        const msgConfirm = `Vai enviar ${aEnviar} convite${aEnviar!==1?'s':''} hoje.\n\n🛡️ Proteção do número:\n${ritmoTxt}\n• ${nVar} ${nVar!==1?'variações':'variação'} de mensagem${nVar < 3 ? ' (recomendado: 5 ou mais)' : ''}\n• Limite do dia: ${enviadosHoje}/${limite} usados\n• Para sozinha com ${_convErrosSeguidosMax()} erros seguidos ou às ${fim}h\n${sobra > 0 ? `\n📅 ${sobra} ficam para os próximos dias (botão "Retomar campanha").\n` : ''}${outra ? '\n⚠️ A campanha pausada anterior será substituída por esta.\n' : ''}\n⏱️ Tempo estimado: ~${_convEstimativaMin(aEnviar)} min\n\nContinuar?`;
+        const _estMin = _convEstimativaMin(aEnviar);
+        const _termina = new Date(Date.now() + _estMin * 60000), _fimDia = new Date(); _fimDia.setHours(fim, 0, 0, 0);
+        const _passaDoFim = _termina > _fimDia;
+        const _fimTxt = _termina.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        const msgConfirm = `Vai enviar ${aEnviar} convite${aEnviar!==1?'s':''} hoje.\n\n🛡️ Proteção do número:\n${ritmoTxt}\n• ${nVar} ${nVar!==1?'variações':'variação'} de mensagem${nVar < 3 ? ' (recomendado: 5 ou mais)' : ''}\n• Limite do dia: ${enviadosHoje}/${limite} usados\n• Para sozinha com ${_convErrosSeguidosMax()} erros seguidos ou às ${fim}h\n${sobra > 0 ? `\n📅 ${sobra} ficam para os próximos dias (botão "Retomar campanha").\n` : ''}${outra ? '\n⚠️ A campanha pausada anterior será substituída por esta.\n' : ''}${repetidos ? `\n👥 ${repetidos} cadastro${repetidos !== 1 ? 's' : ''} com número repetido: cada número recebe só uma vez.\n` : ''}\n⏱️ Tempo estimado: ~${_convTempoTxt(_estMin)}${_passaDoFim ? ` — passa das ${fim}h, então parte fica para amanhã` : ` (termina por volta das ${_fimTxt})`}\n\nDeixe esta aba aberta até o fim.\n\nContinuar?`;
         if (!confirm(msgConfirm)) return;
         await _convCampSalvar();
         _convCampanha.campanhaId = conviteConfig.campanha_ativa && conviteConfig.campanha_ativa.id;
@@ -45625,7 +45760,7 @@ async function convIniciarEnvioSequencial() {
     for (let i = 0; i < _convCampanha.listaJogadores.length; i++) {
         if (!_convCampanha.enviando) break;
         const p = _convCampanha.listaJogadores[i];
-        if (!p.valido || p.enviado || p.semWhatsapp) continue;
+        if (!_convFalta(p)) continue;
 
         if (usandoApi) {
             if (enviadosHoje + sucessos >= limite) { motivoParada = `limite do dia (${limite}) atingido`; break; }
@@ -45641,6 +45776,17 @@ async function convIniciarEnvioSequencial() {
 
         await _convEnviarUm(i);
         p._verificando = false; p._enviando = false;
+
+        // Caiu a conexão: a mensagem NÃO saiu. Espera voltar e tenta a mesma pessoa de novo.
+        if (usandoApi && _convEhDesconexao(p.erroApi)) {
+            convRenderListaCampanha();
+            await _convCampSalvar({ motivo_pausa: 'WhatsApp desconectado' });
+            const voltou = await _convEsperarReconexao(progressTextoEl);
+            p.erroApi = null;
+            if (voltou) { _convCampSalvar(); i--; continue; }
+            if (_convCampanha.enviando) motivoParada = 'WhatsApp desconectado há mais de 30 min — reconecte na aba Config';
+            break;
+        }
 
         if (_convEhSemWhatsapp(p.erroApi)) {
             semWhatsapp++;
@@ -45667,7 +45813,7 @@ async function convIniciarEnvioSequencial() {
         if (usandoApi) {
             // Progresso salvo a cada envio (e o link do flyer depois do 1º upload)
             if (p.enviado && (sucessos % 5 === 0 || _convCampanha.flyerUrlPublica !== flyerAntes)) _convCampSalvar();
-            const faltam = _convCampanha.listaJogadores.slice(i + 1).some(x => x.valido && !x.enviado && !x.semWhatsapp);
+            const faltam = _convCampanha.listaJogadores.slice(i + 1).some(_convFalta);
             if (!faltam) continue;
             if (desdeUltimaPausa > 0 && desdeUltimaPausa >= proximaPausa) {
                 const pausaSeg = _convPausaSeg();
@@ -45693,7 +45839,7 @@ async function convIniciarEnvioSequencial() {
     document.getElementById('conv-btn-sequencial').disabled = false;
 
     if (usandoApi && !_convCampanha._finalizou) {
-        const faltam = _convCampanha.listaJogadores.filter(x => x.valido && !x.enviado && !x.semWhatsapp).length;
+        const faltam = _convCampanha.listaJogadores.filter(_convFalta).length;
         if (faltam === 0) { await _convCampLimpar(); _convCampanha.campanhaId = null; }
         else await _convCampSalvar({ motivo_pausa: motivoParada || (pausadoPeloUsuario ? 'pausada por você' : null) });
     }
@@ -45701,7 +45847,7 @@ async function convIniciarEnvioSequencial() {
     const tempoTotal = Math.round((Date.now() - inicioEnvio) / 1000);
     const minutos = Math.floor(tempoTotal / 60), segundos = tempoTotal % 60;
     const tempoStr = minutos > 0 ? `${minutos}min ${segundos}s` : `${segundos}s`;
-    const faltamFinal = _convCampanha.listaJogadores.filter(x => x.valido && !x.enviado && !x.semWhatsapp).length;
+    const faltamFinal = _convCampanha.listaJogadores.filter(_convFalta).length;
     const ehErro = motivoParada && /erro/.test(motivoParada);
 
     const relatorio = document.getElementById('conv-relatorio-envio');
@@ -46632,9 +46778,14 @@ const _waProvider = {
             console.warn('[WA] ponte indisponível, usando caminho direto:', eP && eP.message);
         }
         let resp;
+        const ehEnvio = /\/send(-image|-audio)?(\?|$)/.test(String(url));
         try {
-            resp = await fetch(url, { ...opts, signal: AbortSignal.timeout(15000) });
+            resp = await fetch(url, { ...opts, signal: AbortSignal.timeout(ehEnvio ? 60000 : 15000) });
         } catch (e) {
+            // Envio que passou do tempo pode ter chegado: repetir mandaria a mensagem duas vezes
+            if (ehEnvio && e && (e.name === 'TimeoutError' || e.name === 'AbortError')) {
+                throw new Error('Sem confirmação do servidor — confira no WhatsApp antes de reenviar');
+            }
             // Failed to fetch / timeout — servidor totalmente offline
             if (retry) {
                 console.log('[WA] Fetch falhou, tentando acordar servidor...');
@@ -46675,9 +46826,14 @@ const _waProvider = {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + sess.access_token, 'apikey': SUPABASE_KEY },
                 body: JSON.stringify({ action: acao, payload }),
-                signal: AbortSignal.timeout(30000),
+                signal: AbortSignal.timeout(/^send/.test(acao) ? 60000 : 30000),
             });
-        } catch (_) { return undefined; }
+        } catch (eF) {
+            if (/^send/.test(acao) && eF && (eF.name === 'TimeoutError' || eF.name === 'AbortError')) {
+                const e = new Error('Sem confirmação do servidor — confira no WhatsApp antes de reenviar'); e._doProxy = true; throw e;
+            }
+            return undefined;
+        }
         let data = null;
         try { data = await resp.json(); } catch (_) { return undefined; }
         if (resp.status === 404 || resp.status === 501 || (data && (data.code === 'PROXY_SEM_CHAVE' || data.code === 'PROXY_ERRO'))) {
@@ -47144,28 +47300,32 @@ const _waKeepAlive = {
         try {
             const status = await _waProvider.checkStatus();
             if (status.connected) {
+                this._falhas = 0;
                 console.log('[WA-KeepAlive] Ping OK — servidor acordado');
+            } else if (status.error) {
+                // Servidor lento/sem resposta não quer dizer que o WhatsApp caiu
+                console.log('[WA-KeepAlive] Ping sem resposta, ignorado:', status.error);
             } else {
-                console.log('[WA-KeepAlive] Ping: servidor desconectado');
-                this._handleDisconnect('Servidor WhatsApp desconectou');
+                // Queda curta volta sozinha no servidor: só avisa depois de 3 checagens seguidas
+                this._falhas = (this._falhas || 0) + 1;
+                console.log('[WA-KeepAlive] Ping: desconectado (' + this._falhas + '/3)');
+                if (this._falhas >= 3) this._handleDisconnect('WhatsApp desconectado — reconecte');
             }
         } catch (e) {
             console.warn('[WA-KeepAlive] Ping falhou:', e.message);
         }
     },
 
-    _checkIdle() {
-        const idle = Date.now() - this._lastActivity;
-        if (idle >= this.IDLE_LIMIT) {
-            console.log(`[WA-KeepAlive] Inativo por ${Math.round(idle/60000)}min — desconectando`);
-            this._handleDisconnect('Desconectado automaticamente por inatividade (20 min)');
-        }
-    },
+    // Antes desconectava o WhatsApp do clube depois de 20 min sem clique (até com outro
+    // computador enviando). Agora a conexão só é encerrada pelo botão Desconectar.
+    _checkIdle() {},
 
     async _handleDisconnect(motivo) {
+        // Só atualiza a tela. NÃO encerra a sessão no servidor (isso obrigava a ler o QR Code de novo).
         this.stop();
-        try { await _waProvider.disconnect(); } catch(e) { console.warn('[WA-KeepAlive] Erro ao desconectar:', e.message); }
+        this._falhas = 0;
         conviteConfig.wa_connected = false;
+        try { convWaUpdateStatusBadge(false); } catch (_) {}
         // Atualiza UI se existir
         const statusEl = document.getElementById('conv-wa-status');
         if (statusEl) {
