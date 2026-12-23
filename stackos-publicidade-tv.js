@@ -39,7 +39,7 @@
             (q ? '<div class="pb-pos" style="bottom:0;height:38%"><div class="pb-cen">' + q + '<div class="pb-o">Aponte a câmera</div></div></div>' : '');
     }
     function htmlFaixa(a) {
-        return '<table><tr><td class="pb-f">' + esc(a.frase || a.nome) + '</td><td class="pb-of">' + (aviso(a) || 'Oferecimento<br>' + esc(a.nome)) + '</td></tr></table>';
+        return '<table class="pb-tf"><tr><td class="pb-f"><span>' + esc(a.frase || a.nome) + '</span></td><td class="pb-of">' + (aviso(a) || 'Oferecimento<br>' + esc(a.nome)) + '</td></tr></table>';
     }
     function htmlCheio(a) {
         var img = urlOk(a.imagem_url), q = qr(a), av = aviso(a);
@@ -57,7 +57,7 @@
         '.pb-m{font-size:3.9em;line-height:1.04;margin-top:.35em;word-wrap:break-word;overflow-wrap:break-word}.pb-arte{max-width:100%;max-height:30em}' +
         '.pb-qr{display:inline-block;background:#fff;padding:.5em;border-radius:.5em;width:12em;height:12em;vertical-align:middle}.pb-qr img{display:block;width:100%;height:100%}' +
         '.pb-o{font:600 1.45em/1.3 Inter,Arial,sans-serif;margin-top:.6em;opacity:.9}' +
-        '.pb-f{font-size:4.1em;line-height:1.1;padding-left:.7em!important}.pb-of{width:19em;padding-right:2.4em!important;padding-left:1.6em!important;text-align:right;font:600 1.4em/1.3 Inter,Arial,sans-serif;opacity:.9}' +
+        '.pb-tf{table-layout:fixed}.pb-f{font-size:4.1em;line-height:1.1;padding-left:.7em!important}.pb-of{width:15em;padding-right:2em!important;padding-left:1em!important;text-align:right;font:600 1.4em/1.3 Inter,Arial,sans-serif;opacity:.9}' +
         '.pb-tc>tbody>tr>td{padding:1.5em 4.5em}.pb-mg{font-size:7.6em;line-height:1.02;word-wrap:break-word;overflow-wrap:break-word}.pb-fg{font:700 2.7em/1.25 Inter,Arial,sans-serif;margin-top:.6em}' +
         '.pb-tdic{width:26em;text-align:center}.pb-tdic .pb-ic{width:18em;height:18em}.pb-rod span{display:inline-block;vertical-align:middle;margin-left:1.4em;max-width:24em;font:600 1.6em/1.35 Inter,Arial,sans-serif}.pb-rod .pb-qr{width:15em;height:15em}' +
         '.pb-inteira{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain}.pb-canto{position:absolute;right:2em;bottom:2em}.pb-av{position:absolute;left:0;right:0;bottom:0;padding:.5em 1em;background:rgba(0,0,0,.6);color:#fff;font:600 1.4em/1.3 Inter,Arial,sans-serif;text-align:center}' +
@@ -102,6 +102,18 @@
             })(l[i]);
         });
     }
+    // Frase da faixa em UMA linha: diminui a letra até caber. Só quebra se for longa demais até no tamanho mínimo.
+    function ajustar(raiz) {
+        var td = raiz.querySelector('.pb-f'), sp = td && td.firstChild; if (!sp || !sp.style) return;
+        var f = 4.1; sp.style.whiteSpace = 'nowrap'; td.style.fontSize = f + 'em';
+        while (f > 2.7 && sp.offsetWidth > td.clientWidth - parseFloat(getComputedStyle(td).paddingLeft)) { f = Math.round((f - 0.1) * 10) / 10; td.style.fontSize = f + 'em'; }
+        if (sp.offsetWidth > td.clientWidth - parseFloat(getComputedStyle(td).paddingLeft)) sp.style.whiteSpace = 'normal';
+    }
+    function ajustarSempre(raiz) {   // de novo quando a fonte terminar de carregar
+        try { ajustar(raiz); } catch (_) {}
+        try { document.fonts && document.fonts.ready.then(function () { try { ajustar(raiz); } catch (_) {} }); } catch (_) {}
+        setTimeout(function () { try { ajustar(raiz); } catch (_) {} }, 400);
+    }
     // Reveza: um da StackOS, um do clube, um da StackOS… (se só um lado tem anúncio, usa sozinho)
     function revezar(lista) {
         var s = lista.filter(function (a) { return a.origem === 'stackos'; }), c = lista.filter(function (a) { return a.origem !== 'stackos'; });
@@ -110,7 +122,7 @@
         return r;
     }
 
-    window.PublicidadeTV = { htmlColuna: htmlColuna, htmlFaixa: htmlFaixa, htmlCheio: htmlCheio, fundo: fundo, icone: icone, css: css, qrs: qrs, revezar: revezar, CATEGORIAS: CATEGORIAS, esc: esc };
+    window.PublicidadeTV = { htmlColuna: htmlColuna, htmlFaixa: htmlFaixa, htmlCheio: htmlCheio, fundo: fundo, icone: icone, css: css, qrs: qrs, ajustar: ajustarSempre, revezar: revezar, CATEGORIAS: CATEGORIAS, esc: esc };
 
     // ==================== EXIBIÇÃO (só no tv.html) ====================
     var pausaTela = document.getElementById('break-screen');
@@ -164,7 +176,7 @@
     function mostrarMoldura(a) {
         var h = document.documentElement, l = el('pub-l', h), c = el('pub-col', l), f = el('pub-fx', l);
         l.className = 'pb'; l.style.fontSize = unidade();
-        c.style.cssText = f.style.cssText = fundo(a); c.innerHTML = htmlColuna(a); f.innerHTML = htmlFaixa(a); qrs(c);
+        c.style.cssText = f.style.cssText = fundo(a); c.innerHTML = htmlColuna(a); f.innerHTML = htmlFaixa(a); qrs(c); ajustarSempre(f);
         h.classList.add('pub-prep'); void h.offsetWidth;
         setTimeout(function () { h.classList.add('pub-on'); }, 60);
         mostrando = 'moldura'; fimEm = Date.now() + (cfg.segundos || 15) * 1000 + 900; contar(a, 'moldura');
