@@ -403,13 +403,8 @@ async function calcularRanking(rankingId, clubeId, formula, customPontos) {
         };
     }).filter(x => x.pontos > 0).sort((a, b) => b.pontos - a.pontos);
 
-    // Premiação acumulada (% do rake de cada torneio vai pro ranking)
-    // Aqui assumimos campo `ranking_rake_pct` no torneio + cálculo do rake
-    // Por simplicidade, somamos um campo `premio_ranking` se existir
-    let premioAcumulado = 0;
-    torneios.forEach(t => {
-        if (t.premio_ranking) premioAcumulado += Number(t.premio_ranking) || 0;
-    });
+    // A premiação vem pronta do banco (ranking_publico_calcular)
+    const premioAcumulado = 0;
 
     return { jogadoresOrdenados, qtdTorneios: torneios.length, premioAcumulado };
 }
@@ -451,7 +446,7 @@ async function carregarRanking() {
         if (rErr || !rr || !rr.ok) console.warn('[RANKING] rpc:', rErr);
         jogadoresOrdenados = (rr && rr.jogadores) || [];
         qtdTorneios = (rr && rr.torneios) || 0;
-        premioAcumulado = 0;
+        premioAcumulado = Number(rr && rr.premio) || 0;
     } else {
         ({ jogadoresOrdenados, qtdTorneios, premioAcumulado } = await calcularRanking(
             rk.id,
@@ -459,6 +454,8 @@ async function carregarRanking() {
             rk.formula,
             rk.custom_pontos,
         ));
+        const { data: rp } = await sb.rpc('ranking_publico_calcular', { p_slug: slug });
+        premioAcumulado = Number(rp && rp.premio) || 0;
     }
 
     // Formato de data
