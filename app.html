@@ -2602,6 +2602,9 @@ document.addEventListener('DOMContentLoaded', function(){
         <button onclick="adminMostrarTab('planos')" id="admin-tab-planos" class="admin-tab" style="padding:1rem 1.25rem;background:transparent;border:none;color:#71717a;cursor:pointer;border-bottom:2px solid transparent;font-weight:600;font-size:.9rem;">
             <i class="fa-solid fa-tag"></i> Planos
         </button>
+        <button onclick="adminMostrarTab('publicidade')" id="admin-tab-publicidade" class="admin-tab" style="padding:1rem 1.25rem;background:transparent;border:none;color:#71717a;cursor:pointer;border-bottom:2px solid transparent;font-weight:600;font-size:.9rem;">
+            <i class="fa-solid fa-rectangle-ad"></i> Publicidade
+        </button>
         <button onclick="adminMostrarTab('cupons')" id="admin-tab-cupons" class="admin-tab" style="padding:1rem 1.25rem;background:transparent;border:none;color:#71717a;cursor:pointer;border-bottom:2px solid transparent;font-weight:600;font-size:.9rem;">
             <i class="fa-solid fa-ticket"></i> Cupons
         </button>
@@ -2820,6 +2823,8 @@ document.addEventListener('DOMContentLoaded', function(){
              Hoje contém: Reset de Base Financeira (assistente 4 etapas)
              Futuro: outras ferramentas (reset senha, mover plano, etc)
              ════════════════════════════════════════════════════════════════════ -->
+        <!-- Publicidade nas TVs (stackos-publicidade.js) -->
+        <div id="admin-content-publicidade" class="admin-content" style="display:none;"><div id="admin-publicidade-root"></div></div>
         <div id="admin-content-suporte" class="admin-content" style="display:none;">
             <h2 style="font-size:1.5rem;font-weight:700;margin-bottom:.4rem;">Ferramentas de Suporte</h2>
             <p style="color:#a1a1aa;font-size:.85rem;margin-bottom:1.5rem;">Operações administrativas executadas em nome dos clientes. Toda ação é registrada na auditoria.</p>
@@ -4422,6 +4427,7 @@ document.addEventListener('DOMContentLoaded', function(){
                     <button class="tab-btn feature-gated"        id="cfgtab-btn-patrocinadores" data-feature="patrocinadores_tv" data-feature-label="Patrocinadores na tela de Break" onclick="switchConfigTab('cfg-patrocinadores', this); renderConfigPatrocinadores();"><i class="fa-solid fa-handshake"></i> Patrocinadores</button>
                     <button class="tab-btn"        id="cfgtab-btn-vitrine"     onclick="switchConfigTab('cfg-vitrine', this); if (window.StackVitrine) StackVitrine.render();"><i class="fa-solid fa-store"></i> Vitrine do Intervalo</button>
                     <button class="tab-btn"        id="cfgtab-btn-divulgacao"  onclick="switchConfigTab('cfg-divulgacao', this); if (window.StackDivulgacao) StackDivulgacao.render();"><i class="fa-solid fa-display"></i> TV de Divulgação</button>
+                    <button class="tab-btn"        id="cfgtab-btn-publicidade" style="display:none;" onclick="switchConfigTab('cfg-publicidade', this); if (window.StackPublicidade) StackPublicidade.clube();"><i class="fa-solid fa-rectangle-ad"></i> Publicidade na TV <i class="fa-solid fa-lock" data-cad style="display:none;color:#a78bfa;font-size:.7em;"></i></button>
                 </div>
 
                 <!-- ABA: CLUBE -->
@@ -5148,6 +5154,8 @@ document.addEventListener('DOMContentLoaded', function(){
                     </div>
                 </div>
 
+                <!-- Publicidade na TV (stackos-publicidade.js) — aba escondida até ser liberada -->
+                <div id="cfg-publicidade" class="configtab-content" style="display:none;"><div id="cfg-publicidade-root"></div></div>
                 <!-- Vitrine do Intervalo (stackos-vitrine.js) -->
                 <div id="cfg-vitrine" class="configtab-content" style="display:none;"><div id="cfg-vitrine-root"></div></div>
                 <div id="cfg-divulgacao" class="configtab-content" style="display:none;"><div id="cfg-divulgacao-root"></div></div>
@@ -26669,6 +26677,7 @@ function adminMostrarTab(tab) {
     else if (tab === 'contatos') adminCarregarContatos();
     else if (tab === 'dashboard') adminCarregarDashboard();
     else if (tab === 'suporte') adminCarregarSuporte();
+    else if (tab === 'publicidade' && window.StackPublicidade) StackPublicidade.admin();
 }
 
 async function adminAtualizarTudo() {
@@ -35322,6 +35331,7 @@ function updateTV(idx) {
         torneioId: t.id,
         avisoEliminacao: !!(sbClube && sbClube.config && sbClube.config.tv_aviso_eliminacao),
         vitrine: (window.StackVitrine ? window.StackVitrine.payload() : null),   // Vitrine do Intervalo (só aparência)
+        publicidade: (window.StackPublicidade ? window.StackPublicidade.payload() : null),   // Anúncios na TV (só aparência)
         eliminacoesRecentes: (t.eliminados || []).slice().sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0)).slice(0, 8).map(e => {
             const o = { id: e.id || (e.jogadorId + '-' + e.posicao), nome: getJogadorNome(e.jogadorId), posicao: e.posicao, ts: Number(e.ts) || 0 };
             if (Number(e.posicao) === 2) { try { const v = getVencedorTorneio(t); if (v) o.campeao = getJogadorNome(v); } catch (_) {} }
@@ -60075,6 +60085,8 @@ if (typeof localStorage !== 'undefined' && localStorage.getItem('ps_debug') === 
 <script src="/stackos-lgpd.js?v=4" defer></script>
 <script src="/stackos-vitrine-tv.js?v=6" charset="utf-8" defer></script>
 <script src="/stackos-vitrine.js?v=3" charset="utf-8" defer></script>
+<script src="/stackos-publicidade-tv.js?v=1" charset="utf-8" defer></script>
+<script src="/stackos-publicidade.js?v=1" charset="utf-8" defer></script>
 <script src="/stackos-flyer-torneio.js?v=2" charset="utf-8" defer></script>
 <script src="/stackos-ajuda.js?v=10" defer></script>
 <script src="/tv-som.js"></script>
