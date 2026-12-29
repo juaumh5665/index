@@ -6403,6 +6403,15 @@ document.addEventListener('DOMContentLoaded', function(){
                 <div id="ap-divida-detalhes" style="display:flex;flex-direction:column;max-height:180px;overflow-y:auto;"></div>
             </div>
             
+            <!-- Comanda do bar (só aparece quando o caixa clica em "Descontar") -->
+            <div id="ap-linha-comanda" style="display:none;justify-content:space-between;align-items:center;padding:.4rem 0;border-bottom:1px solid #1e1e23;">
+                <div style="display:flex;align-items:center;gap:.5rem;">
+                    <i class="fa-solid fa-glass-cheers" style="color:#fb923c;font-size:.85rem;"></i>
+                    <span style="font-size:.85rem;color:#fdba74;font-weight:700;">Comanda do bar</span>
+                </div>
+                <div id="ap-valor-comanda" style="font-size:1rem;font-weight:800;color:#fb923c;font-family:var(--font-mono);">- R$ 0,00</div>
+            </div>
+
             <!-- Líquido -->
             <div style="display:flex;justify-content:space-between;align-items:center;padding:.6rem 0 .2rem;margin-top:.3rem;">
                 <span style="font-size:.85rem;font-weight:700;color:#fafafa;">Saldo líquido</span>
@@ -6412,6 +6421,9 @@ document.addEventListener('DOMContentLoaded', function(){
             <!-- Mensagem do que acontece -->
             <div id="ap-mensagem" style="font-size:.75rem;margin-top:.5rem;padding:.5rem .7rem;border-radius:.4rem;text-align:center;font-weight:600;">—</div>
         </div>
+
+        <!-- 🍺 AVISO: comanda do bar ainda aberta (só aparece se houver). Só entra na conta se o caixa clicar. -->
+        <div id="ap-comanda-aviso" style="display:none;margin-bottom:1rem;padding:.85rem 1rem;background:rgba(249,115,22,.1);border:1px solid rgba(249,115,22,.6);border-radius:.6rem;"></div>
 
         <!-- 🎫 VAGA EXTRA (só aparece se posição tem vaga configurada) -->
         <div id="ap-vaga-card" style="display:none;margin-bottom:1rem;padding:.85rem 1rem;background:linear-gradient(135deg,rgba(245,158,11,.15) 0%,rgba(245,158,11,.05) 100%);border:1px solid rgba(245,158,11,.5);border-radius:.55rem;">
@@ -57529,14 +57541,15 @@ function sugerirAcertoNoCaixa(jogadorId) {
     const j = jogadores.find(x => x.id === jogadorId);
     if (!j) return;
     const saldo = getSaldoJogador(jogadorId);
-    if (saldo >= 0) return; // só sugere se está devendo (saldo negativo)
-
-    const devedor = Math.abs(saldo);
+    const comandaAberta = _acertoTotalComandas(jogadorId); // bar ainda aberto não está no saldo
+    const devedor = Math.round((comandaAberta - saldo) * 100) / 100;
+    if (devedor <= 0) return; // só sugere se está devendo
+    const comBar = comandaAberta > 0 ? ` (com ${formatMoney(comandaAberta)} da comanda do bar)` : '';
 
     if (pref === 'auto') {
         // Abre modal do caixa direto
         setTimeout(() => {
-            showToast(`💰 Acerto: ${j.nome} deve ${formatMoney(devedor)}`);
+            showToast(`💰 Acerto: ${j.nome} deve ${formatMoney(devedor)}${comBar}`);
             abrirPagamentoJogador && abrirPagamentoJogador(jogadorId);
         }, 400);
         return;
@@ -57544,7 +57557,7 @@ function sugerirAcertoNoCaixa(jogadorId) {
 
     // Modo perguntar: confirmação simples (aguarda pouco pra não atropelar undo toast)
     setTimeout(() => {
-        if (confirm(`${j.nome} foi eliminado e deve ${formatMoney(devedor)}.\n\nAbrir o caixa agora para fazer o acerto financeiro?`)) {
+        if (confirm(`${j.nome} foi eliminado e deve ${formatMoney(devedor)}${comBar}.\n\nAbrir o caixa agora para fazer o acerto financeiro?`)) {
             abrirPagamentoJogador && abrirPagamentoJogador(jogadorId);
         }
     }, 500);
@@ -57662,7 +57675,8 @@ function _acertoTrocarCobranca(modo) {
 
     const ap = _acertoPremio;
     const divida = (modo === 'torneio') ? (ap._dividaTorneio || 0) : (ap._dividaTotal || 0);
-    const liquido = Math.round((ap.valorPremio - divida) * 100) / 100;
+    // Comanda do bar só entra quando o caixa clicou em "Descontar do prêmio" (senão é 0)
+    const liquido = Math.round((ap.valorPremio - divida - (ap._comandaDescontada || 0)) * 100) / 100;
 
     // Atualiza state
     ap.valorDivida = divida;
@@ -57731,8 +57745,72 @@ function _acertoTrocarCobranca(modo) {
 
     // Re-renderiza extrato com a dívida correta
     _acertoRenderDetalhesDivida(ap.jogadorId, divida);
+    _acertoRenderComanda();
 }
 window._acertoTrocarCobranca = _acertoTrocarCobranca;
+
+// ============================================================
+// COMANDA DO BAR ABERTA NO ACERTO DO PRÊMIO
+// A comanda aberta não faz parte do saldo (só entra quando fecha). Aqui o caixa é
+// avisado e escolhe se desconta. Sem o clique, o acerto fica igual ao de sempre.
+// ============================================================
+function _acertoComandasAbertas(jogadorId) {
+    const lista = (typeof barComandas !== 'undefined' && Array.isArray(barComandas)) ? barComandas : [];
+    return lista
+        .filter(c => c && String(c.jogadorId) === String(jogadorId) && c.status === 'aberta' && calcCobrarComanda(c) > 0)
+        .sort((a, b) => (a.abertoEm || a.createdAt || 0) - (b.abertoEm || b.createdAt || 0));
+}
+
+function _acertoTotalComandas(jogadorId) {
+    return Math.round(_acertoComandasAbertas(jogadorId).reduce((s, c) => s + calcCobrarComanda(c), 0) * 100) / 100;
+}
+
+function _acertoRenderComanda() {
+    const aviso = document.getElementById('ap-comanda-aviso');
+    const linha = document.getElementById('ap-linha-comanda');
+    if (!aviso || !linha) return;
+    const ap = _acertoPremio;
+    const descontada = ap._comandaDescontada || 0;
+    linha.style.display = descontada > 0 ? 'flex' : 'none';
+    document.getElementById('ap-valor-comanda').textContent = `- ${formatMoney(descontada)}`;
+
+    const abertas = _acertoComandasAbertas(ap.jogadorId);
+    const total = descontada > 0 ? descontada : _acertoTotalComandas(ap.jogadorId);
+    if (!(total > 0)) { aviso.style.display = 'none'; aviso.innerHTML = ''; return; }
+
+    // Com comanda aberta, o rótulo "(…comanda)" ao lado da dívida confunde: ela NÃO está ali
+    const sub = document.getElementById('ap-divida-sub');
+    if (sub && /comanda/.test(sub.textContent)) sub.textContent = '';
+
+    const itens = abertas.reduce((l, c) => l.concat(c.itens || []), []);
+    const linhas = itens.map(it => {
+        const v = (it.subtotal != null && !isNaN(it.subtotal)) ? Number(it.subtotal) : Number(it.qtd || 0) * Number(it.valor || 0);
+        return `<div style="display:flex;justify-content:space-between;gap:.75rem;font-size:.75rem;color:#f0dcc9;padding:.15rem 0;"><span>${Number(it.qtd || 1)}x ${esc(it.nome || 'Item')}</span><span style="font-family:var(--font-mono);white-space:nowrap;">${formatMoney(v)}</span></div>`;
+    }).join('');
+    const comPremio = (ap.valorPremio || 0) > 0;
+    aviso.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap;">
+            <div style="flex:1;min-width:190px;">
+                <div style="font-size:.9rem;font-weight:800;color:#fdba74;">${descontada > 0 ? `Comanda de ${formatMoney(total)} ${comPremio ? 'descontada' : 'incluída'}` : `Tem comanda aberta de ${formatMoney(total)}`}</div>
+                <div style="font-size:.72rem;color:#d6b89c;margin-top:.15rem;">${descontada > 0 ? 'Ela será fechada quando você confirmar.' : 'Ainda não está no cálculo acima.'}</div>
+            </div>
+            <button type="button" id="ap-comanda-btn" onclick="_acertoAlternarComanda()" style="padding:.6rem .9rem;border-radius:.5rem;border:1px solid #fb923c;background:${descontada > 0 ? 'transparent' : '#fb923c'};color:${descontada > 0 ? '#fdba74' : '#1c0f04'};font-size:.78rem;font-weight:800;cursor:pointer;font-family:'Manrope',sans-serif;">${descontada > 0 ? 'Desfazer' : (comPremio ? 'Descontar do prêmio' : 'Incluir na conta')}</button>
+        </div>
+        ${linhas ? `<details style="margin-top:.5rem;"><summary style="font-size:.72rem;color:#fdba74;cursor:pointer;font-weight:700;">Ver o que foi consumido</summary><div style="max-height:130px;overflow-y:auto;margin-top:.3rem;">${linhas}</div></details>` : ''}`;
+    aviso.style.display = 'block';
+}
+
+function _acertoAlternarComanda() {
+    const ap = _acertoPremio;
+    if ((ap._comandaDescontada || 0) > 0) ap._comandaDescontada = 0;
+    else {
+        const total = _acertoTotalComandas(ap.jogadorId);
+        if (!(total > 0)) { _acertoRenderComanda(); return showToast('ℹ️ A comanda já foi fechada'); }
+        ap._comandaDescontada = total;
+    }
+    _acertoTrocarCobranca(_acertoCobrancaModo); // recalcula líquido, mensagem, botão e valor sugerido
+}
+window._acertoAlternarComanda = _acertoAlternarComanda;
 
 function _acertoAtualizarTabsCobranca() {
     const btnTudo = document.getElementById('ap-cobranca-tab-tudo');
@@ -57885,6 +57963,7 @@ function abrirAcertoPremio(jogadorId, posicao) {
         // Armazena ambos pra toggle sem recalcular
         _dividaTotal: valorDividaTotal,
         _dividaTorneio: valorDividaTorneio,
+        _comandaDescontada: 0, // comanda do bar: só entra se o caixa clicar
     };
     
     // Reset UI: começa no modo SIMPLES (pagamento único)
@@ -57976,6 +58055,7 @@ function abrirAcertoPremio(jogadorId, posicao) {
     
     // Seleciona PIX como default
     acertoSelecionarMetodo('pix');
+    _acertoRenderComanda(); // aviso de comanda aberta (não muda nenhum valor)
     
     openModal('modal-acerto-premio');
 }
@@ -58000,7 +58080,7 @@ function acertoUsarSugerido() {
     const divida = (_acertoCobrancaModo === 'torneio')
         ? (_acertoPremio._dividaTorneio || 0)
         : (_acertoPremio._dividaTotal || 0);
-    const liquido = Math.round((_acertoPremio.valorPremio - divida) * 100) / 100;
+    const liquido = Math.round((_acertoPremio.valorPremio - divida - (_acertoPremio._comandaDescontada || 0)) * 100) / 100;
     document.getElementById('ap-valor-editavel').value = Math.abs(liquido).toFixed(2);
     acertoAtualizarSomaMisto();
 }
@@ -58140,6 +58220,18 @@ async function acertoConfirmar() {
     const j = jogadores.find(x => String(x.id) === String(jogadorId));
     if (!j) return;
     
+    // 🍺 Comanda descontada: confere se o bar não mudou desde o clique (item novo, comanda fechada em outro aparelho)
+    const comandaDescontada = Number(_acertoPremio._comandaDescontada) || 0;
+    const comandasFechar = comandaDescontada > 0 ? _acertoComandasAbertas(jogadorId) : [];
+    if (comandaDescontada > 0) {
+        const totalAgora = _acertoTotalComandas(jogadorId);
+        if (Math.abs(totalAgora - comandaDescontada) > 0.009) {
+            _acertoPremio._comandaDescontada = totalAgora;
+            _acertoTrocarCobranca(_acertoCobrancaModo);
+            return showToast(`⚠️ A comanda mudou para ${formatMoney(totalAgora)}. Confira o novo valor e confirme de novo.`);
+        }
+    }
+
     const nome = j.nome;
     const isCredito = valorLiquido > 0;  // jogador RECEBE
     const isDebito  = valorLiquido < 0;  // jogador PAGA
@@ -58203,6 +58295,35 @@ async function acertoConfirmar() {
         }
     }
     
+    // 🍺 2b) Fecha a comanda descontada — mesmo lançamento do "Pagar Conta" (tipo 'bar', ref da comanda)
+    if (comandasFechar.length) {
+        const cobertaPeloPremio = Math.round((valorPremio - valorDivida) * 100) / 100 >= comandaDescontada - 0.001;
+        const metodoComanda = cobertaPeloPremio ? 'credito_sistema' : (modoMisto && pagamentos.length > 1 ? 'multiplo' : (modoMisto ? pagamentos[0].metodo : metodo));
+        for (const c of comandasFechar) {
+            const totalC = calcCobrarComanda(c);
+            // Duas comandas de mesmo valor são dívidas diferentes: não deixa a trava de duplicidade engolir a segunda
+            _txDedupMap.delete(`${jogadorId}|bar|${-totalC}`);
+            const tx = registrarTransacao({
+                jogadorId,
+                tipo: 'bar',
+                valor: -totalC,
+                descricao: `Comanda bar (${c.itens.length} iten${c.itens.length > 1 ? 's' : ''}) · fechada no acerto do prêmio`,
+                origem: 'bar',
+                refId: c.id,
+            });
+            if (!tx) continue; // não lançou → a comanda continua aberta
+            c.status = 'fechada';
+            c.fechadoEm = Date.now();
+            c.pagamento = metodoComanda;
+            c.total = calcTotalComanda(c);
+            c.fechadaPeloCaixa = true;
+            c.descricaoFechamento = 'Descontada no acerto do prêmio';
+            if (typeof _marcarIdRecente === 'function') _marcarIdRecente(c.id);
+        }
+        _acertoPremio._comandaDescontada = 0;
+        if (typeof _suspenderRealtime === 'function') _suspenderRealtime(12000);
+    }
+
     const metodosLog = modoMisto 
         ? pagamentos.map(p => `${_metodoLabel(p.metodo)}:${formatMoney(p.valor)}`).join(' + ')
         : _metodoLabel(metodo);
@@ -58215,9 +58336,15 @@ async function acertoConfirmar() {
         cobrancaModo: _acertoCobrancaModo,
         dividaTotal: _acertoPremio._dividaTotal,
         dividaTorneio: _acertoPremio._dividaTorneio,
+        ...(comandaDescontada > 0 ? { comandaBar: comandaDescontada } : {}),
     });
     
     saveData();
+    if (comandasFechar.length) {
+        // Sobe já pro banco, pra comanda fechada não reaparecer aberta em outro aparelho
+        if (typeof sincronizarEstado === 'function') sincronizarEstado().catch(err => console.warn('[ACERTO] sync falhou:', err));
+        try { renderComandas && renderComandas(); } catch (_) {}
+    }
     closeModal('modal-acerto-premio');
     
     if (isCredito) {
